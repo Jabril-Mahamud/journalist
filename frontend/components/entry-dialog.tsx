@@ -34,6 +34,7 @@ import ReactMarkdown from "react-markdown"
 import { getReadableTextColor, formatDateTime } from "@/lib/utils"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useConfirm } from "@/components/confirm-dialog"
 
 const formSchema = z.object({
     title: z.string().min(1, "Title is required"),
@@ -49,7 +50,9 @@ interface EntryDialogProps {
 }
 
 export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialogProps) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const [isEditing, setIsEditing] = React.useState(false)
+    const [actionError, setActionError] = React.useState<string | null>(null)
     const [todoistConnected, setTodoistConnected] = React.useState(false)
     const [todoistTasks, setTodoistTasks] = React.useState<TodoistTask[]>([])
     const [selectedTaskIds, setSelectedTaskIds] = React.useState<Set<string>>(new Set())
@@ -107,6 +110,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
             })
         }
         setIsEditing(false)
+        setActionError(null)
         setSelectedTaskIds(new Set())
     }
 
@@ -142,11 +146,13 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
             onUpdate?.()
         } catch (error) {
             console.error("Error updating entry:", error)
+            setActionError("Couldn't save your changes. Try again.")
         }
     }
 
     const togglePin = () => {
         if (!entry) return
+        setActionError(null)
         updateEntryMutation.mutate({
             id: entry.id,
             data: {
@@ -155,14 +161,17 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                 project_names: entry.projects.map(p => p.name),
                 pinned: !entry.pinned,
             },
-        })
+        }, { onError: () => setActionError("Couldn't update the pin. Try again.") })
     }
 
     const handleDelete = async () => {
         if (!entry) return
-        const confirmed = window.confirm(
-            "Delete this entry? This action cannot be undone."
-        )
+        const confirmed = await confirm({
+            title: "Delete this entry?",
+            description: "This can't be undone.",
+            confirmLabel: "Delete entry",
+            destructive: true,
+        })
         if (!confirmed) return
         try {
             await deleteEntryMutation.mutateAsync(entry.id)
@@ -170,6 +179,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
             onUpdate?.()
         } catch (error) {
             console.error("Error deleting entry:", error)
+            setActionError("Couldn't delete the entry. Try again.")
         }
     }
 
@@ -189,7 +199,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[600px] max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <div className="flex items-start justify-between pr-8">
                         <div>
@@ -238,6 +248,10 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                         )}
                     </div>
                 </DialogHeader>
+
+                {actionError && (
+                    <p role="alert" className="text-sm text-destructive">{actionError}</p>
+                )}
 
                 {isEditing ? (
                     <Form {...form}>
@@ -396,6 +410,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                     </div>
                 )}
             </DialogContent>
+          {confirmDialog}
         </Dialog>
     )
 }

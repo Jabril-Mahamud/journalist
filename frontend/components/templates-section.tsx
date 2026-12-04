@@ -26,6 +26,7 @@ import {
 import { TemplateBuilder } from '@/components/template-builder'
 import { parseTemplate } from '@/lib/template-parser'
 import { Pencil, Trash2, Plus, X, ChevronDown, ChevronUp, Lock } from 'lucide-react'
+import { useConfirm } from "@/components/confirm-dialog"
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
 
@@ -262,6 +263,7 @@ function TemplateRow({ template, onEdit, onDelete, isDeleting }: TemplateRowProp
 // ── Main section ──────────────────────────────────────────────────────────────
 
 export function TemplatesSection() {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const { data: templates = [], isLoading } = useTemplates()
     const createMutation = useCreateTemplate()
     const updateMutation = useUpdateTemplate()
@@ -301,7 +303,12 @@ export function TemplatesSection() {
     const handleDelete = async (id: number) => {
         const t = templates.find((t) => t.id === id)
         if (!t) return
-        const confirmed = window.confirm(`Delete template "${t.name}"? This cannot be undone.`)
+        const confirmed = await confirm({
+            title: `Delete template "${t.name}"?`,
+            description: "This can't be undone. Entries written with it are kept.",
+            confirmLabel: "Delete template",
+            destructive: true,
+        })
         if (!confirmed) return
         setDeletingId(id)
         try {
@@ -431,6 +438,7 @@ export function TemplatesSection() {
                     </div>
                 </>
             )}
+          {confirmDialog}
         </div>
     )
 }
