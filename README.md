@@ -260,7 +260,7 @@ journalist/
 │   ├── components/          # Dialogs, template builder, shadcn/ui
 │   ├── lib/                 # API client, template parser, TanStack Query hooks
 │   └── __tests__/           # vitest
-├── journalist/               # Helm chart (local Kind + legacy Civo)
+├── journalist/               # Helm chart (local Kind)
 ├── scripts/                  # git hooks, smoke test, port-forward
 └── Makefile
 ```
@@ -277,10 +277,10 @@ Production runs on **YON**, my Kubernetes deployment platform, on a k3s homelab:
 - **Secrets** (`CLERK_SECRET_KEY`, …) are synced by External Secrets from the platform's secret store, never committed.
 - **Postgres** is provisioned by the platform and injected as `DATABASE_URL` / `PG*`.
 - **Tracing**: ingress-nginx sends spans to Tempo. The platform injects the standard `OTEL_*` env vars into every container.
-- **Backups**: a nightly `pg_dump` CronJob (`journalist/templates/postgres-backup.yaml`) with 7-day retention.
 
-This repo's GitHub Actions run lint, typecheck and tests on every PR. The old Civo deploy job (and
-`make push` / `make deploy-*`) is still there, but it only runs by hand (`workflow_dispatch`).
+This repo's GitHub Actions run lint, typecheck, tests, `pip-audit` and Helm lint on every PR and push. They never deploy:
+shipping is a commit to YON's GitOps repo. The Helm chart here is for local Kind only
+(it includes a nightly `pg_dump` CronJob; prod Postgres and its backups are the platform's job).
 
 ---
 
