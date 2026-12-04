@@ -28,6 +28,8 @@ import { useApi, JournalEntry, TodoistTask } from "@/lib/api"
 import { useUpdateEntry, useDeleteEntry } from "@/lib/hooks/useEntries"
 import { Pencil, Pin, PinOff, Trash2 } from "lucide-react"
 import { formatTextStats } from "@/lib/text-stats"
+import { extractTags } from "@/lib/tags"
+import Link from "next/link"
 import ReactMarkdown from "react-markdown"
 import { getReadableTextColor, formatDateTime } from "@/lib/utils"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -373,6 +375,21 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                                     </span>
                                 ))}
                             </div>
+                        )}
+
+                        {extractTags(entry.content).length > 0 && (
+                            <nav aria-label="Tags" className="flex flex-wrap gap-2">
+                                {extractTags(entry.content).map(tag => (
+                                    <Link
+                                        key={tag}
+                                        href={`/app/all?tag=${encodeURIComponent(tag)}`}
+                                        onClick={() => onOpenChange(false)}
+                                        className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                                    >
+                                        #{tag}
+                                    </Link>
+                                ))}
+                            </nav>
                         )}
 
                         <TaskPanel entryId={entry.id} />
