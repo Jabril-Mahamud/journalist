@@ -373,6 +373,7 @@ make destroy && make init
 - Pinned entries, "On this day" memories, a "Surprise me" random entry, live word count and reading time
 - Light, dark or system theme
 - Draft autosave: close the dialog mid-sentence and it comes back next time (per user, expires after 7 days)
+- Writing stats: totals, average length, current and longest streak, entries by weekday, top projects
 - Export everything: a zip of Markdown files (one per entry, with YAML front matter) or a single JSON dump
 - Keyboard-first: `N` new entry, `⌘K` / `Ctrl+K` command palette (jump to pages, search every entry), `Esc` closes
 
