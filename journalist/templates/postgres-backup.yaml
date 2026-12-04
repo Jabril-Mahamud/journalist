@@ -2,8 +2,8 @@
 # Nightly pg_dump to a dedicated PVC. Restore with:
 #   gunzip -c /backups/<file>.sql.gz | psql -h postgres -U $POSTGRES_USER $POSTGRES_DB
 # ponytail: backups live on a PVC in the same cluster — covers bad migrations
-# and accidental deletes, not cluster/provider loss. Upload to Civo object
-# storage (s3 creds + aws-cli step) when off-cluster safety matters.
+# and accidental deletes, not cluster loss. Add an S3-compatible upload step
+# (creds + aws-cli) when off-cluster safety matters.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

@@ -1,14 +1,9 @@
-.PHONY: help init dev dev-fe dev-be stop logs logs-fe status destroy test test-docker \
-        push push-be push-fe deploy-dev deploy-prod status logs-dev logs-be-dev \
-        logs-prod logs-be-prod
+.PHONY: help init dev dev-fe dev-be stop destroy test test-docker
 
 # ── Local Kind config ─────────────────────────────────────────────────────────
 CLUSTER_NAME   = journalist
 BACKEND_PORT   = 8001
 FRONTEND_PORT  = 3001
-
-# ── GHCR config ──────────────────────────────────────────────────────────────
-REGISTRY       = ghcr.io/jabril-mahamud/journalist
 
 # Read Clerk publishable key from frontend/.env.local for Docker builds
 CLERK_PK       = $(shell grep NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY frontend/.env.local 2>/dev/null | cut -d= -f2)
@@ -30,18 +25,6 @@ help:
 	@echo "   make dev-be       → Rebuild backend only (faster)"
 	@echo "   make stop         → Stop port forwarding"
 	@echo "   make destroy      → Delete local Kind cluster"
-	@echo ""
-	@echo "  Civo"
-	@echo "   make push         → Build + push all images to GHCR"
-	@echo "   make push-be      → Build + push backend only"
-	@echo "   make push-fe      → Build + push both frontend images"
-	@echo "   make deploy-dev   → Helm deploy to dev namespace"
-	@echo "   make deploy-prod  → Helm deploy to prod namespace"
-	@echo "   make status       → Show pods in dev + prod"
-	@echo "   make logs-dev     → Stream frontend logs (dev)"
-	@echo "   make logs-be-dev  → Stream backend logs (dev)"
-	@echo "   make logs-prod    → Stream frontend logs (prod)"
-	@echo "   make logs-be-prod → Stream backend logs (prod)"
 	@echo ""
 	@echo "  Testing"
 	@echo "   make test         → Run backend tests locally (fast)"
@@ -147,111 +130,6 @@ destroy:
 	fi
 
 #━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# CIVO
-#━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-## push: Build + push all images to GHCR (backend + both frontend tags)
-push:
-	@$(MAKE) --no-print-directory push-be
-	@$(MAKE) --no-print-directory push-fe
-
-## push-be: Build + push backend image
-push-be:
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🔨 Building + pushing backend"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@docker build \
-		--platform linux/amd64 \
-		-t $(REGISTRY)/backend:latest \
-		./backend
-	@docker push $(REGISTRY)/backend:latest
-	@echo "✅ Backend pushed"
-
-## push-fe: Build + push both frontend images (dev + latest)
-push-fe:
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🔨 Building + pushing frontend (dev)"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@docker build \
-		--platform linux/amd64 \
-		--build-arg NEXT_PUBLIC_API_URL=https://dev.writejrnl.uk/api \
-		--build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$(CLERK_PK) \
-		-t $(REGISTRY)/frontend:dev \
-		./frontend
-	@docker push $(REGISTRY)/frontend:dev
-	@echo "✅ Frontend (dev) pushed"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🔨 Building + pushing frontend (prod)"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@docker build \
-		--platform linux/amd64 \
-		--build-arg NEXT_PUBLIC_API_URL=https://writejrnl.uk \
-		--build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$(CLERK_PK) \
-		-t $(REGISTRY)/frontend:latest \
-		./frontend
-	@docker push $(REGISTRY)/frontend:latest
-	@echo "✅ Frontend (prod) pushed"
-
-## deploy-dev: Helm deploy to dev namespace
-deploy-dev:
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🚀 Deploying to dev"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@helm upgrade --install journalist-dev ./journalist \
-		--namespace dev \
-		--values journalist/values.yaml \
-		--values journalist/values.dev.yaml
-	@kubectl rollout status deployment/frontend -n dev
-	@kubectl rollout status deployment/backend -n dev
-	@echo "✅ Dev deployed — https://dev.writejrnl.uk"
-
-## deploy-prod: Helm deploy to prod namespace
-deploy-prod:
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "🚀 Deploying to prod"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@helm upgrade --install journalist-prod ./journalist \
-		--namespace prod \
-		--values journalist/values.yaml \
-		--values journalist/values.prod.yaml
-	@kubectl rollout status deployment/frontend -n prod
-	@kubectl rollout status deployment/backend -n prod
-	@echo "✅ Prod deployed — https://writejrnl.uk"
-
-## status: Show pod status across dev + prod namespaces
-status:
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "📊 Cluster Status"
-	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo ""
-	@echo "── dev ──────────────────────────────────────────"
-	@kubectl get pods -n dev 2>/dev/null || echo "  No pods"
-	@echo ""
-	@echo "── prod ─────────────────────────────────────────"
-	@kubectl get pods -n prod 2>/dev/null || echo "  No pods"
-	@echo ""
-	@echo "── certificates ─────────────────────────────────"
-	@kubectl get certificate -n dev 2>/dev/null
-	@kubectl get certificate -n prod 2>/dev/null
-	@echo ""
-
-## logs-dev: Stream frontend logs (dev)
-logs-dev:
-	@kubectl logs -n dev deployment/frontend --tail=50 -f
-
-## logs-be-dev: Stream backend logs (dev)
-logs-be-dev:
-	@kubectl logs -n dev deployment/backend --tail=50 -f
-
-## logs-prod: Stream frontend logs (prod)
-logs-prod:
-	@kubectl logs -n prod deployment/frontend --tail=50 -f
-
-## logs-be-prod: Stream backend logs (prod)
-logs-be-prod:
-	@kubectl logs -n prod deployment/backend --tail=50 -f
-
-#━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # TESTING
 #━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -325,8 +203,7 @@ _helm-deploy-local:
 		--set backend.imagePullPolicy=IfNotPresent \
 		--set frontend.image=journalist-frontend \
 		--set frontend.tag=latest \
-		--set frontend.imagePullPolicy=IfNotPresent \
-		--set ingress.enabled=false
+		--set frontend.imagePullPolicy=IfNotPresent
 	@echo "✓ Deployed"
 
 _restart-pods:
