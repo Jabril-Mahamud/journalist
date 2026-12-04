@@ -1,10 +1,12 @@
 import { JournalEntry } from '@/lib/api'
 import { ChevronRight, Pin } from 'lucide-react'
 import { getReadableTextColor, stripMarkdown } from '@/lib/utils'
+import { extractTags } from '@/lib/tags'
 
 export function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () => void }) {
   const time = new Date(entry.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
   const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  const tags = extractTags(entry.content)
 
   return (
     <button
@@ -23,9 +25,9 @@ export function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () 
         <p className="text-[13.5px] leading-relaxed text-muted-foreground line-clamp-2 mb-2.5">
           {stripMarkdown(entry.content)}
         </p>
-        {entry.projects && entry.projects.length > 0 && (
+        {((entry.projects ?? []).length > 0 || tags.length > 0) && (
           <div className="flex flex-wrap gap-1.5 items-center">
-            {entry.projects.map((project) => (
+            {(entry.projects ?? []).map((project) => (
               <span
                 key={project.id}
                 className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium capitalize"
@@ -36,6 +38,9 @@ export function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () 
               >
                 {project.name}
               </span>
+            ))}
+            {tags.slice(0, 4).map(tag => (
+              <span key={tag} className="text-[11.5px] text-muted-foreground font-medium">#{tag}</span>
             ))}
           </div>
         )}

@@ -374,6 +374,7 @@ make destroy && make init
 - Light, dark or system theme
 - Draft autosave: close the dialog mid-sentence and it comes back next time (per user, expires after 7 days)
 - Writing stats: totals, average length, current and longest streak, entries by weekday, top projects
+- Inline `#tags` in any entry, separate from projects: shown on entries, filterable on All entries (`/app/all?tag=win`), searchable in the palette
 - Export everything: a zip of Markdown files (one per entry, with YAML front matter) or a single JSON dump
 - Keyboard-first: `N` new entry, `⌘K` / `Ctrl+K` command palette (jump to pages, search every entry), `Esc` closes
 

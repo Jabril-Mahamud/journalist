@@ -10,9 +10,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EntryRow } from '@/components/entry-row'
-import { Calendar, X, Plus, Trash2, Folder, Search, ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { Calendar, X, Plus, Trash2, Folder, Search, ChevronDown, SlidersHorizontal, Hash } from 'lucide-react'
 import { getReadableTextColor, formatRelativeDate } from '@/lib/utils'
 import { parse } from 'date-fns'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { extractTags, tagCounts } from '@/lib/tags'
 
 function groupEntriesByDate(
   entries: JournalEntry[]
@@ -40,6 +42,11 @@ export default function AllEntriesPage() {
   const [dateFrom, setDateFrom] = useState<string | undefined>(undefined)
   const [dateTo, setDateTo] = useState<string | undefined>(undefined)
   const { openEntry } = useJournalActions()
+  // Tag lives in the URL so tag chips elsewhere can deep-link here (/app/all?tag=win)
+  const router = useRouter()
+  const activeTag = useSearchParams().get('tag')
+  const setActiveTag = (tag: string | null) =>
+    router.replace(tag ? `/app/all?tag=${encodeURIComponent(tag)}` : '/app/all', { scroll: false })
   const [newProjectName, setNewProjectName] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [showProjectManager, setShowProjectManager] = useState(false)
@@ -76,6 +83,8 @@ export default function AllEntriesPage() {
         if (!titleMatch && !contentMatch) return false
       }
 
+      if (activeTag && !extractTags(entry.content).includes(activeTag)) return false
+
       if (activeProjects.length > 0) {
         const entryProjectNames = entry.projects.map((p) => p.name)
         const hasAllProjects = activeProjects.every((project) =>
@@ -100,7 +109,9 @@ export default function AllEntriesPage() {
 
       return true
     })
-  }, [entries, debouncedSearch, activeProjects, dateFrom, dateTo])
+  }, [entries, debouncedSearch, activeTag, activeProjects, dateFrom, dateTo])
+
+  const allTags = useMemo(() => tagCounts(entries), [entries])
 
   const groupedEntries = useMemo(
     () => groupEntriesByDate(filteredEntries),
@@ -120,6 +131,7 @@ export default function AllEntriesPage() {
     setActiveProjects([])
     setDateFrom(undefined)
     setDateTo(undefined)
+    setActiveTag(null)
   }
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -170,8 +182,8 @@ export default function AllEntriesPage() {
   }, [updateProjectColorMutation, refetchProjects])
 
   const hasActiveFilters =
-    searchQuery || activeProjects.length > 0 || dateFrom || dateTo
-  const activeFilterCount = (searchQuery ? 1 : 0) + (activeProjects.length > 0 ? 1 : 0) + ((dateFrom || dateTo) ? 1 : 0)
+    searchQuery || activeTag || activeProjects.length > 0 || dateFrom || dateTo
+  const activeFilterCount = (searchQuery ? 1 : 0) + (activeTag ? 1 : 0) + (activeProjects.length > 0 ? 1 : 0) + ((dateFrom || dateTo) ? 1 : 0)
 
   const isLoading = entriesLoading || projectsLoading
 
@@ -217,6 +229,7 @@ export default function AllEntriesPage() {
           <Search className="h-[15px] w-[15px]" />
         </span>
         <input
+          aria-label="Search entries"
           placeholder="Search titles & body…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -224,6 +237,8 @@ export default function AllEntriesPage() {
         />
         {searchQuery && (
           <button
+            type="button"
+            aria-label="Clear search"
             className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             onClick={() => setSearchQuery('')}
           >
@@ -282,6 +297,28 @@ export default function AllEntriesPage() {
             </button>
           </div>
         </div>
+        {allTags.length > 0 && (
+          <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Tags</span>
+            <div className="flex flex-wrap gap-1.5">
+              {allTags.slice(0, 20).map(({ tag, count }) => (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={activeTag === tag}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[12px] font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    activeTag === tag ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-secondary'
+                  }`}
+                >
+                  <Hash className="h-3 w-3 opacity-60" />
+                  {tag}
+                  <span className="ml-1 opacity-60 tabular-nums">{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-col gap-2 flex-1 min-w-[220px]">
           <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Date range</label>
           <div className="flex items-center gap-2">
