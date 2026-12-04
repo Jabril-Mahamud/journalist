@@ -5,10 +5,8 @@ on:
     branches:
       - main
       - dev
+  # Every PR, including stacked PRs whose base is another feature branch
   pull_request:
-    branches:
-      - main
-      - dev
   workflow_dispatch:
 
 jobs:
