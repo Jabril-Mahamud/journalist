@@ -35,7 +35,7 @@ def get_entries(
     db: Session,
     user_id: int,
     skip: int = 0,
-    limit: int = 100,
+    limit: int | None = 100,
 ) -> List[models.JournalEntry]:
     """Return a user's entries, pinned first then newest, with projects and tasks eager-loaded."""
     return (

@@ -423,6 +423,39 @@ function ModeOption({
 /* ─── Data Tab ────────────────────────────────────────────────────────────── */
 
 function DataTab() {
+  const api = useApi()
+  const [busy, setBusy] = useState<'json' | 'markdown' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const download = async (format: 'json' | 'markdown') => {
+    setBusy(format)
+    setError(null)
+    try {
+      const { blob, filename } = await api.exportEntries(format)
+      const url = URL.createObjectURL(blob)
+      const a = Object.assign(document.createElement('a'), { href: url, download: filename })
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Export failed')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const exportButton = (format: 'json' | 'markdown', label: string) => (
+    <button
+      type="button"
+      onClick={() => download(format)}
+      disabled={busy !== null}
+      aria-busy={busy === format}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border border-border hover:bg-secondary transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {busy === format ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+      {label}
+    </button>
+  )
+
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -431,20 +464,24 @@ function DataTab() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between p-4 bg-card border border-border rounded-[10px] opacity-60">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-card border border-border rounded-[10px]">
           <div>
             <div className="text-[13.5px] font-semibold">Export entries</div>
-            <div className="text-[12px] text-muted-foreground mt-0.5">All entries as JSON or Markdown</div>
+            <div className="text-[12px] text-muted-foreground mt-0.5">
+              Markdown: one file per entry with front matter, zipped. JSON: everything in one file.
+            </div>
+            {error && <p role="alert" className="text-[12px] text-destructive mt-1.5">{error}</p>}
           </div>
-          <button disabled className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border border-border text-muted-foreground opacity-50 cursor-not-allowed">
-            <Download className="h-3.5 w-3.5" /> Coming soon
-          </button>
+          <div className="flex gap-2 flex-shrink-0">
+            {exportButton('markdown', 'Markdown (.zip)')}
+            {exportButton('json', 'JSON')}
+          </div>
         </div>
 
         <div className="flex items-center justify-between p-4 bg-card border border-border rounded-[10px]">
           <div>
             <div className="text-[13.5px] font-semibold">Encryption</div>
-            <div className="text-[12px] text-muted-foreground mt-0.5">Data encrypted at rest via TLS and server-side storage encryption</div>
+            <div className="text-[12px] text-muted-foreground mt-0.5">TLS in transit. Your Todoist token is encrypted at rest (Fernet).</div>
           </div>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-secondary text-muted-foreground">
             <ShieldCheck className="h-3 w-3" /> server-side

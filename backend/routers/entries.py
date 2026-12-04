@@ -1,4 +1,8 @@
+from datetime import date
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 import crud
@@ -7,6 +11,7 @@ import models
 from database import get_db
 from auth import get_current_user
 from rate_limit import limiter
+from utils.export import entries_json, entries_zip
 
 router = APIRouter(prefix="/entries", tags=["entries"])
 
@@ -30,6 +35,28 @@ def read_entries(
     current_user: models.User = Depends(get_current_user)
 ):
     return crud.get_entries(db, current_user.id, skip, limit)
+
+
+# Declared before /{entry_id}, which would otherwise try to parse "export" as an id
+@router.get("/export")
+@limiter.limit("10/minute")
+def export_entries(
+    request: Request,
+    format: Literal["json", "markdown"] = "json",
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    entries = crud.get_entries(db, current_user.id, skip=0, limit=None)
+    stamp = date.today().isoformat()
+    if format == "markdown":
+        body, media, ext = entries_zip(entries), "application/zip", "zip"
+    else:
+        body, media, ext = entries_json(entries), "application/json", "json"
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="journal-{stamp}.{ext}"'},
+    )
 
 
 @router.get("/{entry_id}", response_model=schemas.JournalEntry)
