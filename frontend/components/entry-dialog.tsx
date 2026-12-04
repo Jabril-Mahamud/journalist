@@ -26,7 +26,8 @@ import { ProjectCombobox } from "@/components/project-combobox"
 import { TaskPanel } from "@/components/task-panel"
 import { useApi, JournalEntry, TodoistTask } from "@/lib/api"
 import { useUpdateEntry, useDeleteEntry } from "@/lib/hooks/useEntries"
-import { Pencil, Trash2 } from "lucide-react"
+import { Pencil, Pin, PinOff, Trash2 } from "lucide-react"
+import { formatTextStats } from "@/lib/text-stats"
 import ReactMarkdown from "react-markdown"
 import { getReadableTextColor, formatDateTime } from "@/lib/utils"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -142,6 +143,19 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
         }
     }
 
+    const togglePin = () => {
+        if (!entry) return
+        updateEntryMutation.mutate({
+            id: entry.id,
+            data: {
+                title: entry.title,
+                content: entry.content,
+                project_names: entry.projects.map(p => p.name),
+                pinned: !entry.pinned,
+            },
+        })
+    }
+
     const handleDelete = async () => {
         if (!entry) return
         const confirmed = window.confirm(
@@ -183,6 +197,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                             {!isEditing && (
                                 <DialogDescription>
                                     {formatDateTime(entry.created_at)}
+                                    <span className="tabular-nums"> · {formatTextStats(entry.content)}</span>
                                 </DialogDescription>
                             )}
                         </div>
@@ -191,6 +206,18 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={entry.pinned ? "Unpin entry" : "Pin entry"}
+                                    aria-pressed={entry.pinned}
+                                    onClick={togglePin}
+                                    disabled={updateEntryMutation.isPending}
+                                    className={entry.pinned ? "text-primary" : undefined}
+                                >
+                                    {entry.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Edit entry"
                                     onClick={() => setIsEditing(true)}
                                 >
                                     <Pencil className="h-4 w-4" />
@@ -198,6 +225,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label="Delete entry"
                                     onClick={handleDelete}
                                     disabled={deleteEntryMutation.isPending}
                                     className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"

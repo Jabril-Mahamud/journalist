@@ -19,12 +19,15 @@ class JournalEntryCreate(JournalEntryBase):
 
 class JournalEntryUpdate(JournalEntryBase):
     project_names: List[Annotated[str, Field(min_length=1, max_length=50)]] = []
+    # Optional so existing clients that PUT without it don't unpin entries
+    pinned: bool | None = None
 
 
 class JournalEntry(JournalEntryBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    pinned: bool = False
     created_at: datetime
     updated_at: datetime
     projects: List[Project] = []

@@ -1,5 +1,5 @@
 import { JournalEntry } from '@/lib/api'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Pin } from 'lucide-react'
 import { getReadableTextColor, stripMarkdown } from '@/lib/utils'
 
 export function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () => void }) {
@@ -13,7 +13,8 @@ export function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () 
       onClick={onClick}
     >
       <div className="flex-1 min-w-0">
-        <div className="font-mono text-[11px] text-muted-foreground tracking-wide mb-1.5">
+        <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground tracking-wide mb-1.5">
+          {entry.pinned && <Pin className="h-3 w-3 text-primary" aria-label="Pinned" />}
           {time} · {dateStr}
         </div>
         <h3 className="font-serif text-[19px] font-medium tracking-tight leading-snug mb-1.5">

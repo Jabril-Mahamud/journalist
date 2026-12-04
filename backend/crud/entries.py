@@ -37,13 +37,13 @@ def get_entries(
     skip: int = 0,
     limit: int = 100,
 ) -> List[models.JournalEntry]:
-    """Return a user's entries, newest first, with projects and tasks eager-loaded."""
+    """Return a user's entries, pinned first then newest, with projects and tasks eager-loaded."""
     return (
         db.query(models.JournalEntry)
         .options(joinedload(models.JournalEntry.projects))
         .options(subqueryload(models.JournalEntry.entry_tasks))
         .filter(models.JournalEntry.user_id == user_id)
-        .order_by(models.JournalEntry.created_at.desc())
+        .order_by(models.JournalEntry.pinned.desc(), models.JournalEntry.created_at.desc())
         .offset(skip)
         .limit(limit)
         .all()
@@ -81,6 +81,8 @@ def update_entry(
 
     db_entry.title = entry.title
     db_entry.content = entry.content
+    if entry.pinned is not None:
+        db_entry.pinned = entry.pinned
 
     db_entry.projects.clear()
     for project_name in entry.project_names:

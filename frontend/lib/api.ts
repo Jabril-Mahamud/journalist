@@ -16,6 +16,7 @@ export interface JournalEntry {
     id: number;
     title: string;
     content: string;
+    pinned: boolean;
     projects: Project[];
     created_at: string;
     updated_at: string;
@@ -31,6 +32,7 @@ export interface UpdateEntryInput {
     title: string;
     content: string;
     project_names: string[];
+    pinned?: boolean;
 }
 
 export interface TodoistTask {
