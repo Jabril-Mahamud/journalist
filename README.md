@@ -372,6 +372,7 @@ make destroy && make init
 - Search across titles and content, with project and date filters
 - Pinned entries, "On this day" memories, a "Surprise me" random entry, live word count and reading time
 - Light, dark or system theme
+- Export everything: a zip of Markdown files (one per entry, with YAML front matter) or a single JSON dump
 - Keyboard-first: `N` new entry, `⌘K` / `Ctrl+K` command palette (jump to pages, search every entry), `Esc` closes
 
 ## Engineering notes

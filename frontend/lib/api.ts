@@ -287,6 +287,13 @@ export function useApi() {
         return res.json();
     }
 
+    /** Downloads every entry; the server names the file via Content-Disposition. */
+    async function exportEntries(format: 'json' | 'markdown'): Promise<{ blob: Blob; filename: string }> {
+        const res = await fetchWithAuth(`${API_URL}/entries/export?format=${format}`);
+        const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '');
+        return { blob: await res.blob(), filename: match?.[1] ?? `journal.${format === 'json' ? 'json' : 'zip'}` };
+    }
+
     async function rescheduleTask(taskId: string, dueDate: string): Promise<void> {
         await fetchWithAuth(`${API_URL}/todoist/tasks/${taskId}/reschedule`, {
             method: 'PATCH',
@@ -296,6 +303,7 @@ export function useApi() {
 
 
     return useMemo(() => ({
+        exportEntries,
         getEntries,
         getEntry,
         createEntry,
