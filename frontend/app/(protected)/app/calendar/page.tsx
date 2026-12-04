@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { JournalEntry } from '@/lib/api'
 import { useEntries } from '@/lib/hooks/useEntries'
-import { EntryDialog } from '@/components/entry-dialog'
+import { useJournalActions } from '@/components/journal-actions'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getReadableTextColor, stripMarkdown, isSameDay } from '@/lib/utils'
 import { ChevronLeft, ChevronRight, Flame, PenLine, Inbox } from 'lucide-react'
@@ -439,9 +439,8 @@ function CalendarSkeleton() {
 export default function CalendarPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date())
   const [selectedDay, setSelectedDay] = useState(new Date())
-  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false)
-  const { data: entries = [], isLoading, refetch } = useEntries()
+  const { openNewEntry, openEntry } = useJournalActions()
+  const { data: entries = [], isLoading } = useEntries()
 
   const selectedDayStr = toDateKey(selectedDay)
 
@@ -512,7 +511,7 @@ export default function CalendarPage() {
               <p className="text-[13.5px] text-muted-foreground">
                 Nothing on {selectedDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} yet.
               </p>
-              <button className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 transition-all">
+              <button type="button" onClick={openNewEntry} className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 transition-all">
                 <PenLine className="h-3 w-3" />
                 Write something
               </button>
@@ -521,21 +520,13 @@ export default function CalendarPage() {
             <div className="space-y-3">
               {dayEntries.map(entry => (
                 <EntryCard key={entry.id} entry={entry} onClick={() => {
-                  setSelectedEntry(entry)
-                  setEntryDialogOpen(true)
+                  openEntry(entry)
                 }} />
               ))}
             </div>
           )}
         </div>
       </div>
-
-      <EntryDialog
-        entry={selectedEntry}
-        open={entryDialogOpen}
-        onOpenChange={setEntryDialogOpen}
-        onUpdate={() => refetch()}
-      />
     </div>
   )
 }

@@ -252,7 +252,7 @@ function TaskItem({
 interface NewEntryDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
-    onSuccess: () => void
+    onSuccess?: () => void
 }
 
 type Step = 'pick-template' | 'write'
@@ -344,7 +344,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
             form.reset()
             setSelectedTaskIds(new Set())
             onOpenChange(false)
-            onSuccess()
+            onSuccess?.()
         } catch (error) {
             console.error("Error creating entry:", error)
         }

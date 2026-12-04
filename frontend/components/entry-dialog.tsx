@@ -42,7 +42,7 @@ interface EntryDialogProps {
     entry: JournalEntry | null
     open: boolean
     onOpenChange: (open: boolean) => void
-    onUpdate: () => void
+    onUpdate?: () => void
 }
 
 export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialogProps) {
@@ -136,7 +136,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                 }
             }
             setIsEditing(false)
-            onUpdate()
+            onUpdate?.()
         } catch (error) {
             console.error("Error updating entry:", error)
         }
@@ -151,7 +151,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
         try {
             await deleteEntryMutation.mutateAsync(entry.id)
             onOpenChange(false)
-            onUpdate()
+            onUpdate?.()
         } catch (error) {
             console.error("Error deleting entry:", error)
         }

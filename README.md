@@ -370,6 +370,7 @@ make destroy && make init
 - Templates with typed fields (`::type[Label]{options}`), a visual and raw builder, and auto-suggestion by day or time
 - Todoist: connect an account, see and complete tasks, link tasks to entries (token encrypted at rest)
 - Search across titles and content, with project and date filters
+- Keyboard-first: `N` new entry, `⌘K` / `Ctrl+K` command palette (jump to pages, search every entry), `Esc` closes
 
 ## Engineering notes
 

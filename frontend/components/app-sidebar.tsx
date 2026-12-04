@@ -20,6 +20,7 @@ import {
 import { useTheme } from "next-themes"
 import { useUser, useClerk } from "@clerk/nextjs"
 import { cn } from "@/lib/utils"
+import { useJournalActions } from "@/components/journal-actions"
 
 const NAV_ITEMS = [
   { icon: Home, label: "Today", href: "/app" },
@@ -54,6 +55,7 @@ function SidebarContent({
   const { setTheme, resolvedTheme } = useTheme()
   const { user } = useUser()
   const { signOut } = useClerk()
+  const { openNewEntry, openPalette } = useJournalActions()
   const mounted = React.useSyncExternalStore(() => () => {}, () => true, () => false)
 
   const showLabel = !compact || mobile
@@ -81,16 +83,41 @@ function SidebarContent({
 
       {/* New entry button */}
       <div className={cn("px-3 mb-2", compact && !mobile && "px-2")}>
-        <Link href="/app" onClick={handleNav}>
-          <button className={cn(
+        <button
+          type="button"
+          aria-label="New entry"
+          onClick={() => { handleNav(); openNewEntry() }}
+          className={cn(
             "flex items-center gap-2 w-full px-3 py-2.5 bg-primary text-primary-foreground rounded-[10px] text-[13.5px] font-semibold",
             "shadow-sm hover:brightness-105 active:translate-y-px transition-all",
             compact && !mobile && "justify-center px-2.5"
-          )}>
-            <PenLine className="h-[15px] w-[15px]" />
-            {showLabel && <span>New entry</span>}
-          </button>
-        </Link>
+          )}
+        >
+          <PenLine className="h-[15px] w-[15px]" />
+          {showLabel && (
+            <>
+              <span className="flex-1 text-left">New entry</span>
+              <kbd className="hidden lg:inline text-[10.5px] font-mono opacity-70 border border-primary-foreground/30 rounded px-1">N</kbd>
+            </>
+          )}
+        </button>
+        <button
+          type="button"
+          aria-label="Search and commands"
+          onClick={() => { handleNav(); openPalette() }}
+          className={cn(
+            "mt-1.5 flex items-center gap-2 w-full px-3 py-2 rounded-[10px] text-[13px] text-muted-foreground border border-border bg-background hover:text-foreground transition-colors",
+            compact && !mobile && "justify-center px-2.5"
+          )}
+        >
+          <Search className="h-[14px] w-[14px]" />
+          {showLabel && (
+            <>
+              <span className="flex-1 text-left">Search…</span>
+              <kbd className="hidden lg:inline text-[10.5px] font-mono border border-border rounded px-1">⌘K</kbd>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Nav items */}
@@ -179,6 +206,8 @@ function SidebarContent({
                   </div>
                 </div>
                 <button
+                  type="button"
+                  aria-label="Sign out"
                   onClick={() => signOut()}
                   className="text-muted-foreground hover:text-foreground p-1 rounded transition-colors flex-shrink-0"
                 >
@@ -198,24 +227,31 @@ function SidebarContent({
 function MobileTopBar({
   title,
   onMenuOpen,
+  onSearch,
 }: {
   title: string
   onMenuOpen: () => void
+  onSearch: () => void
 }) {
   return (
     <header className="h-14 flex items-center gap-2.5 px-3 border-b border-border bg-background/88 backdrop-blur-md sticky top-0 z-10">
       <button
+        type="button"
+        aria-label="Open menu"
         onClick={onMenuOpen}
         className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors"
       >
         <Menu className="h-[18px] w-[18px]" />
       </button>
       <div className="flex-1 text-center font-semibold text-base">{title}</div>
-      <Link href="/app/all">
-        <span className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors">
-          <Search className="h-4 w-4" />
-        </span>
-      </Link>
+      <button
+        type="button"
+        aria-label="Search and commands"
+        onClick={onSearch}
+        className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors"
+      >
+        <Search className="h-4 w-4" />
+      </button>
     </header>
   )
 }
@@ -224,6 +260,7 @@ function MobileTopBar({
 
 function MobileTabBar() {
   const pathname = usePathname()
+  const { openNewEntry } = useJournalActions()
 
   const tabs = [
     { icon: Home, label: "Today", href: "/app" },
@@ -238,11 +275,15 @@ function MobileTabBar() {
       {tabs.map((tab) => {
         if (tab.type === "fab") {
           return (
-            <Link key="fab" href="/app" className="justify-self-center">
-              <button className="w-11 h-11 bg-primary text-primary-foreground rounded-[14px] flex items-center justify-center shadow-md">
-                <PenLine className="h-5 w-5" />
-              </button>
-            </Link>
+            <button
+              key="fab"
+              type="button"
+              aria-label="New entry"
+              onClick={openNewEntry}
+              className="justify-self-center w-11 h-11 bg-primary text-primary-foreground rounded-[14px] flex items-center justify-center shadow-md"
+            >
+              <PenLine className="h-5 w-5" />
+            </button>
           )
         }
         const isActive = pathname === tab.href
@@ -267,6 +308,7 @@ function MobileTabBar() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [drawerOpen, setDrawerOpen] = React.useState(false)
+  const { openPalette } = useJournalActions()
   const [prevPathname, setPrevPathname] = React.useState(pathname)
   if (prevPathname !== pathname) {
     setPrevPathname(pathname)
@@ -303,6 +345,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <aside className="md:hidden fixed top-0 left-0 bottom-0 w-[280px] bg-sidebar z-50 shadow-2xl animate-in slide-in-from-left duration-250">
             <div className="absolute top-3 right-3">
               <button
+                type="button"
+                aria-label="Close menu"
                 onClick={() => setDrawerOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
               >
@@ -318,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1 flex flex-col min-w-0">
         {/* Mobile top bar */}
         <div className="md:hidden">
-          <MobileTopBar title={pageTitle} onMenuOpen={() => setDrawerOpen(true)} />
+          <MobileTopBar title={pageTitle} onMenuOpen={() => setDrawerOpen(true)} onSearch={openPalette} />
         </div>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">

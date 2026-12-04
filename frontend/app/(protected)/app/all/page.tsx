@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { JournalEntry } from '@/lib/api'
 import { useEntries, useProjects, useCreateProject, useDeleteProject, useUpdateProjectColor } from '@/lib/hooks/useEntries'
-import { EntryDialog } from '@/components/entry-dialog'
+import { useJournalActions } from '@/components/journal-actions'
 import { DatePicker } from '@/components/date-picker'
 import { ProjectColorPicker } from '@/components/project-color-picker'
 import { Button } from '@/components/ui/button'
@@ -39,14 +39,13 @@ export default function AllEntriesPage() {
   const [activeProjects, setActiveProjects] = useState<string[]>([])
   const [dateFrom, setDateFrom] = useState<string | undefined>(undefined)
   const [dateTo, setDateTo] = useState<string | undefined>(undefined)
-  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false)
+  const { openEntry } = useJournalActions()
   const [newProjectName, setNewProjectName] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showFilters, setShowFilters] = useState(true)
 
-  const { data: entries = [], isLoading: entriesLoading, refetch: refetchEntries } = useEntries()
+  const { data: entries = [], isLoading: entriesLoading } = useEntries()
   const { data: projects = [], isLoading: projectsLoading, refetch: refetchProjects } = useProjects()
   const createProjectMutation = useCreateProject()
   const deleteProjectMutation = useDeleteProject()
@@ -392,8 +391,7 @@ export default function AllEntriesPage() {
                     key={entry.id}
                     entry={entry}
                     onClick={() => {
-                      setSelectedEntry(entry)
-                      setEntryDialogOpen(true)
+                      openEntry(entry)
                     }}
                   />
                 ))}
@@ -402,13 +400,6 @@ export default function AllEntriesPage() {
           ))}
         </div>
       )}
-
-      <EntryDialog
-        entry={selectedEntry}
-        open={entryDialogOpen}
-        onOpenChange={setEntryDialogOpen}
-        onUpdate={() => refetchEntries()}
-      />
     </div>
   )
 }
