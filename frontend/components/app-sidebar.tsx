@@ -16,6 +16,7 @@ import {
   Menu,
   Search,
   X,
+  Monitor,
 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useUser, useClerk } from "@clerk/nextjs"
@@ -27,6 +28,11 @@ const NAV_ITEMS = [
   { icon: LayoutGrid, label: "All Entries", href: "/app/all" },
   { icon: Calendar, label: "Calendar", href: "/app/calendar" },
 ]
+
+type ThemeMode = "light" | "dark" | "system"
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "system"]
+const THEME_LABEL: Record<ThemeMode, string> = { light: "Light", dark: "Dark", system: "System" }
+const THEME_ICON: Record<ThemeMode, typeof Sun> = { light: Sun, dark: Moon, system: Monitor }
 
 const SETTINGS_ITEM = { icon: Settings, label: "Settings", href: "/app/settings" }
 
@@ -52,19 +58,16 @@ function SidebarContent({
   onClose?: () => void
 }) {
   const pathname = usePathname()
-  const { setTheme, resolvedTheme } = useTheme()
+  const { theme, setTheme } = useTheme()
   const { user } = useUser()
   const { signOut } = useClerk()
   const { openNewEntry, openPalette } = useJournalActions()
   const mounted = React.useSyncExternalStore(() => () => {}, () => true, () => false)
 
   const showLabel = !compact || mobile
-  const isDark = mounted && resolvedTheme === "dark"
-
-  const toggleTheme = () => {
-    const isDarkNow = document.documentElement.classList.contains("dark")
-    setTheme(isDarkNow ? "light" : "dark")
-  }
+  const mode = (mounted ? theme : "system") as ThemeMode
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(mode) + 1) % THEME_CYCLE.length] ?? "light"
+  const ThemeIcon = THEME_ICON[mode] ?? Monitor
 
   const handleNav = () => {
     if (mobile && onClose) onClose()
@@ -146,7 +149,8 @@ function SidebarContent({
       <div className="flex flex-col gap-0.5 px-3 mb-1">
         {/* Theme toggle */}
         <button
-          onClick={toggleTheme}
+          onClick={() => setTheme(next)}
+          aria-label={`Theme: ${THEME_LABEL[mode]}. Switch to ${THEME_LABEL[next]}`}
           className={cn(
             "flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13.5px] font-medium transition-colors",
             "text-muted-foreground hover:bg-background hover:text-foreground",
@@ -154,9 +158,9 @@ function SidebarContent({
           )}
         >
           <span className="flex-shrink-0 text-muted-foreground">
-            {isDark ? <Sun className="h-[17px] w-[17px]" /> : <Moon className="h-[17px] w-[17px]" />}
+            <ThemeIcon className="h-[17px] w-[17px]" />
           </span>
-          {showLabel && <span>{isDark ? "Light mode" : "Dark mode"}</span>}
+          {showLabel && <span>{THEME_LABEL[mode]} theme</span>}
         </button>
 
         {/* Settings */}

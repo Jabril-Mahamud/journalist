@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Table, ForeignKey, Boolean, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, Table, ForeignKey, Boolean, JSON, false
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime, timezone
 
@@ -42,6 +42,7 @@ class JournalEntry(Base):
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String(200), nullable=False)
     content = Column(Text, nullable=False)
+    pinned = Column(Boolean, nullable=False, default=False, server_default=false())
     user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

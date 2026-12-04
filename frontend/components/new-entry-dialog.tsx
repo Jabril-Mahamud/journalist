@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import * as z from "zod"
 import {
     Dialog,
@@ -29,6 +29,7 @@ import { useCreateEntry } from "@/lib/hooks/useEntries"
 import { useTemplates } from "@/lib/hooks/useTemplates"
 import { useTodoistStatus, useTodoistTasks, useTemplateSuggestions } from "@/lib/hooks/useTodoist"
 import { parseTemplate, defaultValues, assembleMarkdown } from "@/lib/template-parser"
+import { formatTextStats } from "@/lib/text-stats"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -280,6 +281,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
         resolver: zodResolver(formSchema),
         defaultValues: { title: "", content: "", project_names: [] },
     })
+    const contentValue = useWatch({ control: form.control, name: 'content' })
 
     const [prevOpen, setPrevOpen] = React.useState(open)
     if (prevOpen !== open) {
@@ -469,6 +471,12 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
                                     )}
                                 />
                             )}
+
+                            <p className="-mt-3 text-right text-xs text-muted-foreground tabular-nums" aria-live="polite">
+                                {formatTextStats(
+                                    isStructured ? Object.values(templateValues).join(' ') : (contentValue ?? '')
+                                )}
+                            </p>
 
                             <FormField
                                 control={form.control}

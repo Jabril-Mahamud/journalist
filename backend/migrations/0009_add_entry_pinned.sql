@@ -1,0 +1,2 @@
+ALTER TABLE journal_entries
+  ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT FALSE;

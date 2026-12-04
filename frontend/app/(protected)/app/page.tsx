@@ -6,7 +6,9 @@ import { useJournalActions } from '@/components/journal-actions'
 import { useEntries } from '@/lib/hooks/useEntries'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EntryRow } from '@/components/entry-row'
-import { PenLine, Flame, Calendar } from 'lucide-react'
+import { PenLine, Flame, Calendar, Shuffle, Pin, History } from 'lucide-react'
+import { countWords } from '@/lib/text-stats'
+import { onThisDay, yearsAgo } from '@/lib/on-this-day'
 import { formatRelativeDate, calculateStreak } from '@/lib/utils'
 
 function getGreeting(): string {
@@ -26,7 +28,7 @@ function formatHeaderDate(): string {
 }
 
 function totalWords(entries: JournalEntry[]): string {
-  const total = entries.reduce((sum, e) => sum + e.content.split(/\s+/).length, 0)
+  const total = entries.reduce((sum, e) => sum + countWords(e.content), 0)
   if (total >= 1000) return `${(total / 1000).toFixed(1)}k`
   return String(total)
 }
@@ -46,7 +48,7 @@ function EntrySkeleton() {
 export default function Home() {
   const [suggestionDismissed, setSuggestionDismissed] = useState(false)
   const { data: entries = [], isLoading } = useEntries()
-  const { openNewEntry, openEntry } = useJournalActions()
+  const { openNewEntry, openEntry, openRandomEntry } = useJournalActions()
 
   const streak = calculateStreak(entries)
 
@@ -65,16 +67,20 @@ export default function Home() {
     )
   }
 
-  const today = entries.filter(e => formatRelativeDate(e.created_at) === 'Today')
-  const yesterday = entries.filter(e => formatRelativeDate(e.created_at) === 'Yesterday')
+  const pinned = entries.filter(e => e.pinned)
+  const unpinned = entries.filter(e => !e.pinned)
+  const memories = onThisDay(entries)
+  const today = unpinned.filter(e => formatRelativeDate(e.created_at) === 'Today')
+  const yesterday = unpinned.filter(e => formatRelativeDate(e.created_at) === 'Yesterday')
   const groups = [
+    { label: 'Pinned', entries: pinned },
     { label: 'Today', entries: today },
     { label: 'Yesterday', entries: yesterday },
   ].filter(g => g.entries.length > 0)
 
-  // If no today/yesterday, show all
-  if (groups.length === 0 && entries.length > 0) {
-    groups.push({ label: 'Recent', entries: entries.slice(0, 10) })
+  // Nothing from today/yesterday: fall back to the latest few so Home is never blank
+  if (today.length === 0 && yesterday.length === 0 && unpinned.length > 0) {
+    groups.push({ label: 'Recent', entries: unpinned.slice(0, 10) })
   }
 
   return (
@@ -94,9 +100,21 @@ export default function Home() {
           <h1 className="font-serif text-[clamp(30px,5vw,52px)] font-medium tracking-tight leading-none">
             {getGreeting()}
           </h1>
-          <span className="text-[13px] text-muted-foreground tabular-nums">
-            {entries.length} entries · {totalWords(entries)} words
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-[13px] text-muted-foreground tabular-nums">
+              {entries.length} entries · {totalWords(entries)} words
+            </span>
+            {entries.length > 1 && (
+              <button
+                type="button"
+                onClick={openRandomEntry}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[12.5px] font-medium text-muted-foreground border border-border hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Shuffle className="h-3 w-3" />
+                Surprise me
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -134,6 +152,30 @@ export default function Home() {
         </div>
       </div>}
 
+      {/* On this day */}
+      {memories.length > 0 && (
+        <section aria-labelledby="on-this-day" className="mb-7 bg-card border border-border rounded-[14px] p-4 md:p-5">
+          <h2 id="on-this-day" className="flex items-center gap-2 font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+            <History className="h-3.5 w-3.5" />
+            On this day
+          </h2>
+          <ul className="flex flex-col">
+            {memories.map(entry => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => openEntry(entry)}
+                  className="w-full flex items-baseline gap-3 py-1.5 text-left rounded-md hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-mono text-[11px] text-muted-foreground w-20 flex-shrink-0">{yearsAgo(entry.created_at)}</span>
+                  <span className="font-serif text-[16px] truncate">{entry.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Entry groups */}
       {entries.length === 0 ? (
         <div className="flex flex-col items-center gap-2.5 py-9 border border-dashed border-muted-foreground/20 rounded-[14px] text-center">
@@ -154,7 +196,8 @@ export default function Home() {
           {groups.map(group => (
             <section key={group.label}>
               <header className="flex items-baseline justify-between px-1 pb-2 border-b border-border mb-1.5">
-                <h2 className="font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground">
+                <h2 className="flex items-center gap-1.5 font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  {group.label === 'Pinned' && <Pin className="h-3 w-3 text-primary" />}
                   {group.label}
                 </h2>
                 <span className="text-[11.5px] text-muted-foreground tabular-nums">
