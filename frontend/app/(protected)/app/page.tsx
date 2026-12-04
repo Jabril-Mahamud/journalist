@@ -2,9 +2,8 @@
 
 import { useState } from 'react'
 import { JournalEntry } from '@/lib/api'
+import { useJournalActions } from '@/components/journal-actions'
 import { useEntries } from '@/lib/hooks/useEntries'
-import { NewEntryDialog } from '@/components/new-entry-dialog'
-import { EntryDialog } from '@/components/entry-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EntryRow } from '@/components/entry-row'
 import { PenLine, Flame, Calendar } from 'lucide-react'
@@ -45,11 +44,9 @@ function EntrySkeleton() {
 }
 
 export default function Home() {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false)
   const [suggestionDismissed, setSuggestionDismissed] = useState(false)
-  const { data: entries = [], isLoading, refetch } = useEntries()
+  const { data: entries = [], isLoading } = useEntries()
+  const { openNewEntry, openEntry } = useJournalActions()
 
   const streak = calculateStreak(entries)
 
@@ -128,7 +125,7 @@ export default function Home() {
             </button>
             <button
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 active:translate-y-px transition-all"
-              onClick={() => setDialogOpen(true)}
+              onClick={openNewEntry}
             >
               <PenLine className="h-3 w-3" />
               Begin
@@ -146,7 +143,7 @@ export default function Home() {
           <p className="text-[13.5px] text-muted-foreground">No entries yet. Start journaling!</p>
           <button
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 transition-all"
-            onClick={() => setDialogOpen(true)}
+            onClick={openNewEntry}
           >
             <PenLine className="h-3 w-3" />
             Write something
@@ -169,10 +166,7 @@ export default function Home() {
                   <EntryRow
                     key={entry.id}
                     entry={entry}
-                    onClick={() => {
-                      setSelectedEntry(entry)
-                      setEntryDialogOpen(true)
-                    }}
+                    onClick={() => openEntry(entry)}
                   />
                 ))}
               </div>
@@ -180,19 +174,6 @@ export default function Home() {
           ))}
         </div>
       )}
-
-      <NewEntryDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onSuccess={() => refetch()}
-      />
-
-      <EntryDialog
-        entry={selectedEntry}
-        open={entryDialogOpen}
-        onOpenChange={setEntryDialogOpen}
-        onUpdate={() => refetch()}
-      />
     </div>
   )
 }
