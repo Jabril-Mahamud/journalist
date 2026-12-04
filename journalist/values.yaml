@@ -1,32 +1,28 @@
 backend:
-  image: ghcr.io/jabril-mahamud/journalist/backend
+  image: journalist-backend
   tag: latest
   port: 8001
   serviceType: ClusterIP
 
 frontend:
-  image: ghcr.io/jabril-mahamud/journalist/frontend
+  image: journalist-frontend
   tag: latest
   port: 3001
   serviceType: ClusterIP
   apiUrl: "http://localhost:8001"
 
-ingress:
-  enabled: true
-  host: ""
-  tls: false # set to true in values.dev.yaml and values.prod.yaml only
-  clusterIssuer: false # only enable in one release to avoid conflicts
-
 postgres:
   enabled: true
   storage: 5Gi
-  # Credentials. Leave empty in CI so the postgres-credentials Secret is NOT
-  # rendered and the manually-created cluster Secret is left untouched.
-  # Set these in values.secret.yaml for local kind dev.
-  user: ""
-  password: ""
-  db: ""
-  host: ""
+  user: journalist
+  password: journalist
+  db: journalist
+  host: postgres
+  backup:
+    enabled: true
+    schedule: "0 3 * * *" # nightly, UTC
+    retentionDays: 7
+    storage: 5Gi
 
 clerk:
   jwks_url: ""
@@ -34,3 +30,6 @@ clerk:
 
 cors:
   allowed_origins: ""
+
+encryption:
+  key: ""

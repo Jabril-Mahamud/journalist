@@ -6,8 +6,9 @@ import { useEntries } from '@/lib/hooks/useEntries'
 import { NewEntryDialog } from '@/components/new-entry-dialog'
 import { EntryDialog } from '@/components/entry-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PenLine, Flame, ChevronRight, Calendar } from 'lucide-react'
-import { getReadableTextColor, stripMarkdown, formatRelativeDate, calculateStreak } from '@/lib/utils'
+import { EntryRow } from '@/components/entry-row'
+import { PenLine, Flame, Calendar } from 'lucide-react'
+import { formatRelativeDate, calculateStreak } from '@/lib/utils'
 
 function getGreeting(): string {
   const h = new Date().getHours()
@@ -31,50 +32,6 @@ function totalWords(entries: JournalEntry[]): string {
   return String(total)
 }
 
-function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () => void }) {
-  const time = new Date(entry.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
-  const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-
-  return (
-    <button
-      type="button"
-      className="flex items-start gap-3 px-3.5 py-4 rounded-[10px] text-left w-full border-b border-border last:border-b-0 transition-colors hover:bg-card group"
-      onClick={onClick}
-    >
-      <div className="flex-1 min-w-0">
-        <div className="font-mono text-[11px] text-muted-foreground tracking-wide mb-1.5">
-          {time} · {dateStr}
-        </div>
-        <h3 className="font-serif text-[19px] font-medium tracking-tight leading-snug mb-1.5">
-          {entry.title}
-        </h3>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground line-clamp-2 mb-2.5">
-          {stripMarkdown(entry.content)}
-        </p>
-        {entry.projects && entry.projects.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {entry.projects.map((project) => (
-              <span
-                key={project.id}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium capitalize"
-                style={{
-                  backgroundColor: project.color,
-                  color: getReadableTextColor(project.color),
-                }}
-              >
-                {project.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <span className="text-muted-foreground/40 mt-1.5 transition-all group-hover:text-primary group-hover:translate-x-0.5 flex-shrink-0">
-        <ChevronRight className="h-3.5 w-3.5" />
-      </span>
-    </button>
-  )
-}
-
 function EntrySkeleton() {
   return (
     <div className="py-4 px-3.5">
@@ -91,6 +48,7 @@ export default function Home() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
   const [entryDialogOpen, setEntryDialogOpen] = useState(false)
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false)
   const { data: entries = [], isLoading, refetch } = useEntries()
 
   const streak = calculateStreak(entries)
@@ -146,7 +104,7 @@ export default function Home() {
       </div>
 
       {/* Suggestion card */}
-      <div className="bg-card border border-border rounded-[14px] p-4 md:p-5 mb-7 relative overflow-hidden">
+      {!suggestionDismissed && <div className="bg-card border border-border rounded-[14px] p-4 md:p-5 mb-7 relative overflow-hidden">
         <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" />
         <div className="flex flex-col md:grid md:grid-cols-[auto_1fr_auto] gap-4 items-start md:items-center">
           <div className="flex flex-row md:flex-col items-center md:items-start gap-2.5">
@@ -162,7 +120,10 @@ export default function Home() {
             </p>
           </div>
           <div className="flex gap-2 self-end md:self-center">
-            <button className="px-3.5 py-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground border border-border hover:bg-secondary transition-colors">
+            <button
+              className="px-3.5 py-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground border border-border hover:bg-secondary transition-colors"
+              onClick={() => setSuggestionDismissed(true)}
+            >
               Skip
             </button>
             <button
@@ -174,7 +135,7 @@ export default function Home() {
             </button>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Entry groups */}
       {entries.length === 0 ? (

@@ -93,7 +93,9 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
         }
     }, [open, isEditing, entry, loadEditData])
 
-    React.useEffect(() => {
+    const [prevEntry, setPrevEntry] = React.useState(entry)
+    if (prevEntry !== entry) {
+        setPrevEntry(entry)
         if (entry) {
             form.reset({
                 title: entry.title,
@@ -103,8 +105,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
         }
         setIsEditing(false)
         setSelectedTaskIds(new Set())
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [entry])
+    }
 
     const toggleTask = (taskId: string) => {
         setSelectedTaskIds(prev => {
