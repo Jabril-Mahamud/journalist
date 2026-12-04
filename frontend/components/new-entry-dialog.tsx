@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useAuth } from "@clerk/nextjs"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useWatch } from "react-hook-form"
 import * as z from "zod"
@@ -30,13 +31,14 @@ import { useTemplates } from "@/lib/hooks/useTemplates"
 import { useTodoistStatus, useTodoistTasks, useTemplateSuggestions } from "@/lib/hooks/useTodoist"
 import { parseTemplate, defaultValues, assembleMarkdown } from "@/lib/template-parser"
 import { formatTextStats } from "@/lib/text-stats"
+import { clearDraft, hasContent, loadDraft, saveDraft } from "@/lib/draft-store"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Separator } from "@/components/ui/separator"
-import { ChevronLeft, Sparkles, FileText } from "lucide-react"
+import { ChevronLeft, Sparkles, FileText, History } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { format, startOfToday } from "date-fns"
 import ReactMarkdown from "react-markdown"
@@ -282,22 +284,77 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
         defaultValues: { title: "", content: "", project_names: [] },
     })
     const contentValue = useWatch({ control: form.control, name: 'content' })
+    const titleValue = useWatch({ control: form.control, name: 'title' })
+    const projectsValue = useWatch({ control: form.control, name: 'project_names' })
+
+    const { userId } = useAuth()
+    const [templateTouched, setTemplateTouched] = React.useState(false)
+    const [restoredAt, setRestoredAt] = React.useState<number | null>(null)
+
+    const resetToPicker = () => {
+        setStep('pick-template')
+        setSelectedTemplate(undefined)
+        setResolvedTemplateContent('')
+        setTemplateValues({})
+        setTemplateTouched(false)
+        setRestoredAt(null)
+        form.reset()
+        setSelectedTaskIds(new Set())
+    }
+
+    const restoreDraft = (draft: NonNullable<ReturnType<typeof loadDraft>>) => {
+        const template = draft.templateId == null ? null : allTemplates.find(t => t.id === draft.templateId)
+        // Template deleted since the draft was saved: keep the writing as plain markdown
+        const orphaned = draft.templateId != null && !template
+        const content = orphaned
+            ? assembleMarkdown(parseTemplate(draft.templateContent), draft.templateValues)
+            : draft.content
+        setSelectedTaskIds(new Set())
+        setSelectedTemplate(orphaned ? null : template)
+        setResolvedTemplateContent(orphaned ? '' : draft.templateContent)
+        setTemplateValues(orphaned ? {} : draft.templateValues)
+        setTemplateTouched(!orphaned && template != null)
+        form.reset({ title: draft.title, content, project_names: draft.project_names })
+        setRestoredAt(draft.savedAt)
+        setStep('write')
+    }
 
     const [prevOpen, setPrevOpen] = React.useState(open)
     if (prevOpen !== open) {
         setPrevOpen(open)
         if (open) {
-            setStep('pick-template')
-            setSelectedTemplate(undefined)
-            setResolvedTemplateContent('')
-            setTemplateValues({})
-            form.reset()
-            setSelectedTaskIds(new Set())
+            const draft = userId ? loadDraft(userId) : null
+            if (draft) restoreDraft(draft)
+            else resetToPicker()
         }
+    }
+
+    // Autosave: debounced, and only once the user is actually writing
+    React.useEffect(() => {
+        if (!open || step !== 'write' || !userId) return
+        const timer = setTimeout(() => {
+            const draft = {
+                title: titleValue ?? '',
+                content: contentValue ?? '',
+                project_names: projectsValue ?? [],
+                templateId: selectedTemplate?.id ?? null,
+                templateContent: resolvedTemplateContent,
+                templateValues,
+            }
+            if (hasContent(draft, templateTouched)) saveDraft(userId, draft)
+            else clearDraft(userId)
+        }, 500)
+        return () => clearTimeout(timer)
+    }, [open, step, userId, titleValue, contentValue, projectsValue, selectedTemplate, resolvedTemplateContent, templateValues, templateTouched])
+
+    const discardDraft = () => {
+        if (userId) clearDraft(userId)
+        resetToPicker()
     }
 
     const handleTemplateSelect = (template: Template | null) => {
         setSelectedTemplate(template)
+        setTemplateTouched(false)
         if (template) {
             const resolved = resolveTemplatePlaceholders(template.content)
             setResolvedTemplateContent(resolved)
@@ -343,6 +400,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
             for (const taskId of selectedTaskIds) {
                 await api.linkTaskToEntry(newEntry.id, taskId)
             }
+            if (userId) clearDraft(userId)
             form.reset()
             setSelectedTaskIds(new Set())
             onOpenChange(false)
@@ -375,6 +433,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
                                 variant="ghost"
                                 size="icon-sm"
                                 onClick={() => setStep('pick-template')}
+                                aria-label="Back to templates"
                                 className="shrink-0 -ml-1"
                             >
                                 <ChevronLeft className="h-4 w-4" />
@@ -404,6 +463,22 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
                     />
                 )}
 
+                {step === 'write' && restoredAt !== null && (
+                    <div role="status" className="flex items-center gap-2 -mt-1 px-3 py-2 rounded-md bg-primary/10 text-[12.5px]">
+                        <History className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span className="flex-1">
+                            Draft restored from {format(new Date(restoredAt), "EEE d MMM, HH:mm")}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={discardDraft}
+                            className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                        >
+                            Discard
+                        </button>
+                    </div>
+                )}
+
                 {step === 'write' && (
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -431,7 +506,10 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
                                     <StructuredEntryForm
                                         blocks={templateBlocks}
                                         values={templateValues}
-                                        onChange={setTemplateValues}
+                                        onChange={(values) => {
+                                            setTemplateValues(values)
+                                            setTemplateTouched(true)
+                                        }}
                                         formRef={structuredFormRef}
                                     />
                                 </div>
