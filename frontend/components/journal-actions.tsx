@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Calendar, Home, LayoutGrid, PenLine, Settings, Shuffle, FileText } from "lucide-react"
+import { BarChart3, Calendar, Home, LayoutGrid, PenLine, Settings, Shuffle, FileText } from "lucide-react"
 import { JournalEntry } from "@/lib/api"
 import { useEntries } from "@/lib/hooks/useEntries"
 import { matchHotkey } from "@/lib/hotkeys"
@@ -39,6 +39,7 @@ const PAGES = [
   { label: "Today", href: "/app", icon: Home },
   { label: "All entries", href: "/app/all", icon: LayoutGrid },
   { label: "Calendar", href: "/app/calendar", icon: Calendar },
+  { label: "Writing stats", href: "/app/stats", icon: BarChart3 },
   { label: "Settings", href: "/app/settings", icon: Settings },
 ]
 

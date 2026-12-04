@@ -17,6 +17,7 @@ import {
   Search,
   X,
   Monitor,
+  BarChart3,
 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useUser, useClerk } from "@clerk/nextjs"
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { icon: Home, label: "Today", href: "/app" },
   { icon: LayoutGrid, label: "All Entries", href: "/app/all" },
   { icon: Calendar, label: "Calendar", href: "/app/calendar" },
+  { icon: BarChart3, label: "Stats", href: "/app/stats" },
 ]
 
 type ThemeMode = "light" | "dark" | "system"
@@ -324,6 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname === "/app/all") return "All Entries"
     if (pathname === "/app/calendar") return "Calendar"
     if (pathname === "/app/settings") return "Settings"
+    if (pathname === "/app/stats") return "Stats"
     return "Journalist"
   }, [pathname])
 

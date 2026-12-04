@@ -49,14 +49,13 @@ export function formatRelativeDate(dateString: string): string {
   }
 }
 
-export function calculateStreak(entries: { created_at: string }[]): number {
+export function calculateStreak(entries: { created_at: string }[], today: Date = new Date()): number {
   if (entries.length === 0) return 0
 
   const uniqueDays = new Set(
     entries.map((e) => new Date(e.created_at).toDateString())
   )
 
-  const today = new Date()
   const todayStr = today.toDateString()
   const yesterday = new Date(today)
   yesterday.setDate(yesterday.getDate() - 1)
