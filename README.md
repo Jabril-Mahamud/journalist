@@ -1,8 +1,8 @@
-# Journalist 📝
+# Journalist
 
-A personal journaling app built to learn Kubernetes properly while shipping something real.
-
-The end goal is a **journaling app that syncs with Todoist**, so your daily reflections and your tasks live in the same mental space.
+A private journaling app with structured templates and Todoist tasks next to your reflections.
+Next.js + FastAPI on Kubernetes, shipped through a GitOps platform I built and run myself
+([YON](#deployment)).
 
 ---
 
@@ -10,12 +10,12 @@ The end goal is a **journaling app that syncs with Todoist**, so your daily refl
 
 | Layer | Technology |
 | ------- | ----------- |
-| Frontend | Next.js 16 + React 19 + Tailwind CSS v4 + shadcn/ui |
-| Backend | FastAPI + SQLAlchemy 2.0 |
-| Database | PostgreSQL (in-cluster on Civo, local StatefulSet on Kind) |
-| Auth | Clerk (JWT verified via JWKS) |
-| Local Infra | Kubernetes (Kind) + Helm + Docker |
-| Production | Civo (K3s) |
+| Frontend | Next.js 16 + React 19 + Tailwind CSS v4 + shadcn/ui + TanStack Query |
+| Backend | FastAPI + SQLAlchemy 2.0 + Pydantic, yoyo SQL migrations |
+| Database | PostgreSQL (StatefulSet locally; YON-provisioned Postgres in prod) |
+| Auth | Clerk (JWT verified against JWKS on every request) |
+| Local infra | Kind + Helm (`make init`) |
+| Production | YON on a k3s homelab: ArgoCD GitOps, cert-manager TLS, External Secrets, Tempo tracing |
 
 ---
 
@@ -244,57 +244,24 @@ Switching between modes syncs the content both ways. Users can always override a
 
 ```md
 journalist/
-├── backend/                  # FastAPI backend
-│   ├── main.py              # App setup and route includes
+├── backend/                  # FastAPI
+│   ├── main.py              # App wiring: CORS, rate limits, routers, /health + /ready
+│   ├── auth.py              # Clerk JWT verification (JWKS, cached keys)
+│   ├── crypto.py            # Fernet encryption for the stored Todoist token
 │   ├── models.py            # SQLAlchemy models
-│   ├── schemas.py           # Pydantic schemas
-│   ├── crud.py              # Database operations
-│   ├── auth.py              # Clerk JWT verification (via JWKS)
-│   ├── database.py          # DB connection
-│   ├── routers/             # API route modules
-│   │   ├── entries.py       # Entry endpoints
-│   │   ├── projects.py      # Project endpoints
-│   │   ├── todoist.py       # Todoist integration endpoints
-│   │   └── templates.py     # Template endpoints
-│   ├── tests/               # Pytest test suite
-│   │   ├── conftest.py      # Fixtures and test setup
-│   │   ├── test_health.py
-│   │   ├── test_auth.py
-│   │   ├── test_projects.py
-│   │   ├── test_entries.py
-│   │   ├── test_todoist.py
-│   │   ├── test_entry_tasks.py
-│   │   ├── test_templates.py
-│   │   └── test_trigger_matcher.py
-│   ├── migrations/          # yoyo SQL migration files
-│   ├── utils/
-│   │   └── trigger_matcher.py
-│   ├── requirements/
-│   │   ├── prod.txt
-│   │   └── dev.txt
-│   ├── pyproject.toml
-│   ├── .env.example
-│   └── Dockerfile
-├── frontend/                 # Next.js frontend
-│   ├── app/                 # App router pages
-│   ├── components/          # React components
-│   │   ├── template-builder.tsx      # Visual + raw template editor
-│   │   └── structured-entry-form.tsx # Renders template fields on entry creation
-│   ├── lib/
-│   │   ├── api.ts           # API client
-│   │   ├── template-parser.ts        # Parses ::type[Label] syntax
-│   │   └── hooks/
-│   └── Dockerfile
-├── journalist/               # Helm chart
-│   ├── Chart.yaml
-│   ├── values.yaml
-│   ├── values.secret.yaml   # Gitignored — create locally
-│   └── templates/
-├── scripts/
-│   ├── install-hooks.sh
-│   ├── pre-push.sh
-│   ├── smoke-test.sh
-│   └── port-forward.sh
+│   ├── database.py          # Engine + session
+│   ├── schemas/             # Pydantic schemas, one file per entity
+│   ├── crud/                # DB operations, one file per entity
+│   ├── routers/             # entries, projects, templates, todoist
+│   ├── migrations/          # yoyo plain-SQL migrations (run by entrypoint.sh)
+│   └── tests/               # pytest, in-memory SQLite
+├── frontend/                 # Next.js App Router
+│   ├── app/(protected)/app/ # Authenticated pages
+│   ├── components/          # Dialogs, template builder, shadcn/ui
+│   ├── lib/                 # API client, template parser, TanStack Query hooks
+│   └── __tests__/           # vitest
+├── journalist/               # Helm chart (local Kind + legacy Civo)
+├── scripts/                  # git hooks, smoke test, port-forward
 └── Makefile
 ```
 
@@ -302,16 +269,18 @@ journalist/
 
 ## Deployment
 
-The app deploys to **Civo** (Kubernetes) with in-cluster PostgreSQL and **GHCR** for container images.
-CI/CD runs via GitHub Actions — push to `dev` deploys to dev namespace, push to `main` deploys to prod.
+Production runs on **YON**, my Kubernetes deployment platform, on a k3s homelab:
 
-### Manual deploy
+- **GitOps**: the service is declared in YON's repo (`platforms/journalist`). ArgoCD syncs it, and an image bump is a commit.
+- **Images** are built from this repo and pushed to the cluster's local registry, tagged with the git SHA.
+- **One host, path-split ingress**: `/api` goes to FastAPI, `/` goes to Next.js. TLS comes from cert-manager.
+- **Secrets** (`CLERK_SECRET_KEY`, …) are synced by External Secrets from the platform's secret store, never committed.
+- **Postgres** is provisioned by the platform and injected as `DATABASE_URL` / `PG*`.
+- **Tracing**: ingress-nginx sends spans to Tempo. The platform injects the standard `OTEL_*` env vars into every container.
+- **Backups**: a nightly `pg_dump` CronJob (`journalist/templates/postgres-backup.yaml`) with 7-day retention.
 
-```bash
-make push          # Build + push images to GHCR
-make deploy-dev    # Deploy to dev namespace
-make deploy-prod   # Deploy to prod namespace
-```
+This repo's GitHub Actions run lint, typecheck and tests on every PR. The old Civo deploy job (and
+`make push` / `make deploy-*`) is still there, but it only runs by hand (`workflow_dispatch`).
 
 ---
 
@@ -395,56 +364,20 @@ make destroy && make init
 
 ---
 
-## Roadmap
+## Features
 
-### Done
+- Journal entries with markdown, projects (colour-coded), calendar and activity heatmap
+- Templates with typed fields (`::type[Label]{options}`), a visual and raw builder, and auto-suggestion by day or time
+- Todoist: connect an account, see and complete tasks, link tasks to entries (token encrypted at rest)
+- Search across titles and content, with project and date filters
 
-- [x] User authentication (Clerk)
-- [x] Journal entry CRUD
-- [x] Projects (organize entries)
-- [x] Calendar view
-- [x] All entries browser with search and filters
-- [x] Activity heatmap
-- [x] Deploy to Civo + in-cluster PostgreSQL
-- [x] CI/CD pipeline (GitHub Actions → Civo)
-- [x] JWT signature verification
-- [x] Pre-push hooks (lint, type check, helm lint, smoke test)
-- [x] CORS locked to production origin
-- [x] Input length validation (Pydantic)
-- [x] Rate limiting
-- [x] Markdown rendering in entries
-- [x] Project colour picker
-- [x] Streak counter
-- [x] Day/date on entry cards
-- [x] Adaptive activity heatmap with range selector
-- [x] New entry as modal
-- [x] Search by title and content
-- [x] Todoist integration — connect account, view and complete tasks, link tasks to entries
-- [x] Markdown preview/edit toggle in entry editor
-- [x] Link Todoist tasks while writing entries
-- [x] Database migrations (yoyo — plain SQL files)
-- [x] Template system — backend CRUD, built-in templates, time/day-based triggers
+## Engineering notes
 
-### Done (cont.)
+- JWTs verified against Clerk's JWKS on every request; rate limiting keyed on the real client IP
+- Input bounds on every schema; per-user isolation tested for every entity
+- Migrations run at container start and fail hard, so the app never boots against the wrong schema
+- `/health` (liveness) and `/ready` (DB-checked readiness) probes
+- Pre-push hook: ESLint, TypeScript, Python syntax, Helm lint, smoke test
 
-- [x] Template field syntax (`::type[Label]{options}`)
-- [x] Template parser + markdown assembler (`frontend/lib/template-parser.ts`)
-- [x] Structured entry form — renders typed fields on entry creation
-- [x] Template picker in new entry dialog (with suggestions)
-- [x] Visual + raw template builder with drag-to-reorder fields
-- [x] Update built-in templates to use structured syntax
-- [x] Drive all secrets from env vars (`.env.example` documenting every var)
-
----
-
-## Learning Resources
-
-- [The Kubernetes Book — Nigel Poulton](https://www.amazon.com/Kubernetes-Book-Nigel-Poulton/dp/1916585000)
-- [Kubernetes Docs](https://kubernetes.io/docs/home/)
-- [Helm Docs](https://helm.sh/docs/)
-- [FastAPI Docs](https://fastapi.tiangolo.com/)
-- [Next.js Docs](https://nextjs.org/docs)
-
----
 
 MIT License
