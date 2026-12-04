@@ -407,6 +407,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
             onSuccess?.()
         } catch (error) {
             console.error("Error creating entry:", error)
+            form.setError('root', { message: "Couldn't save the entry. Your draft is kept — try again." })
         }
     }
 
@@ -424,7 +425,7 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[600px] max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <div className="flex items-center gap-2">
                         {step === 'write' && (
@@ -629,6 +630,10 @@ export function NewEntryDialog({ open, onOpenChange, onSuccess }: NewEntryDialog
                                         )}
                                     </div>
                                 </div>
+                            )}
+
+                            {form.formState.errors.root?.message && (
+                                <p role="alert" className="text-sm text-destructive">{form.formState.errors.root?.message}</p>
                             )}
 
                             <div className="flex justify-end gap-3 pt-4">

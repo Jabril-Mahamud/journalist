@@ -130,7 +130,7 @@ function SidebarContent({
         {NAV_ITEMS.map(item => {
           const isActive = pathname === item.href
           return (
-            <Link key={item.href} href={item.href} onClick={handleNav}>
+            <Link key={item.href} href={item.href} onClick={handleNav} aria-current={isActive ? "page" : undefined} aria-label={showLabel ? undefined : item.label}>
               <div className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13.5px] font-medium transition-colors",
                 "text-muted-foreground hover:bg-background hover:text-foreground",
@@ -294,7 +294,7 @@ function MobileTabBar() {
         }
         const isActive = pathname === tab.href
         return (
-          <Link key={tab.href} href={tab.href!}>
+          <Link key={tab.href} href={tab.href!} aria-current={isActive ? "page" : undefined}>
             <div className={cn(
               "flex flex-col items-center gap-0.5 py-1.5 px-1 text-muted-foreground",
               isActive && "text-primary"
@@ -331,7 +331,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:text-sm focus:font-semibold"
+      >
+        Skip to content
+      </a>
       {/* Desktop sidebar (>= 1024px) */}
       <aside className="hidden lg:flex w-60 flex-shrink-0 border-r border-border bg-sidebar flex-col transition-all duration-200">
         <SidebarContent compact={false} mobile={false} />
@@ -372,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <MobileTopBar title={pageTitle} onMenuOpen={() => setDrawerOpen(true)} onSearch={openPalette} />
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+        <div id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden focus:outline-none">
           {children}
         </div>
 

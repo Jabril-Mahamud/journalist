@@ -11,6 +11,7 @@ import { Sun, Moon, Monitor, CheckCircle2, Loader2, ExternalLink, LogOut, Downlo
 import { cn } from '@/lib/utils'
 import { useApi } from '@/lib/api'
 import { usePreferences } from '@/lib/preferences'
+import { useConfirm } from "@/components/confirm-dialog"
 
 const SETTING_TABS = [
   { id: 'account', label: 'Account' },
@@ -73,6 +74,7 @@ function AccountTab() {
 /* ─── Integrations Tab ────────────────────────────────────────────────────── */
 
 function IntegrationsTab() {
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const api = useApi()
   const [todoistToken, setTodoistToken] = useState('')
   const [todoistConnected, setTodoistConnected] = useState(false)
@@ -109,7 +111,12 @@ function IntegrationsTab() {
   }
 
   const handleDisconnect = async () => {
-    const confirmed = window.confirm('Disconnect Todoist? Task links on entries will remain but tasks won\'t load until you reconnect.')
+    const confirmed = await confirm({
+      title: 'Disconnect Todoist?',
+      description: "Task links on entries stay, but tasks won't load until you reconnect.",
+      confirmLabel: 'Disconnect',
+      destructive: true,
+    })
     if (!confirmed) return
     setTodoistLoading(true)
     try {
@@ -231,6 +238,7 @@ function IntegrationsTab() {
           </button>
         </div>
       </div>
+      {confirmDialog}
     </div>
   )
 }
@@ -513,7 +521,7 @@ export default function SettingsPage() {
 
   if (!mounted) {
     return (
-      <div className="max-w-[980px] mx-auto px-7 py-8">
+      <div className="max-w-[980px] mx-auto px-4.5 md:px-7 py-8">
         <Skeleton className="h-10 w-28 mb-6" />
         <div className="grid md:grid-cols-[200px_1fr] gap-8">
           <div className="flex flex-col gap-1">
@@ -532,7 +540,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-[980px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[980px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       <div className="mb-7">
         <h1 className="font-serif text-[clamp(30px,5vw,52px)] font-medium tracking-tight leading-none">
           Settings

@@ -5,6 +5,7 @@ import { JournalEntry } from '@/lib/api'
 import { useEntries } from '@/lib/hooks/useEntries'
 import { useJournalActions } from '@/components/journal-actions'
 import { Skeleton } from '@/components/ui/skeleton'
+import { QueryError } from '@/components/query-error'
 import { getReadableTextColor, stripMarkdown, isSameDay } from '@/lib/utils'
 import { ChevronLeft, ChevronRight, Flame, PenLine, Inbox } from 'lucide-react'
 
@@ -176,12 +177,16 @@ function Heatmap({ entries, selectedDay, onDayClick }: HeatmapProps) {
         </div>
         <div className="inline-flex bg-secondary rounded-md p-[3px] gap-0.5 shrink-0">
           <button
+            type="button"
+            aria-pressed={metric === 'entries'}
             className={`px-[11px] py-[5px] rounded-[5px] text-[12px] font-medium transition-colors ${metric === 'entries' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             onClick={() => setMetric('entries')}
           >
             Entries
           </button>
           <button
+            type="button"
+            aria-pressed={metric === 'words'}
             className={`px-[11px] py-[5px] rounded-[5px] text-[12px] font-medium transition-colors ${metric === 'words' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             onClick={() => setMetric('words')}
           >
@@ -327,13 +332,13 @@ function MonthCal({ entries, currentMonth, selectedDay, onMonthChange, onDayClic
   return (
     <div className="md:sticky md:top-6">
       <div className="flex items-center justify-between mb-3.5">
-        <button onClick={prevMonth} className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-secondary transition-colors text-muted-foreground">
+        <button type="button" onClick={prevMonth} aria-label="Previous month" className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-secondary transition-colors text-muted-foreground">
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
         <h3 className="font-serif text-base font-medium">
           {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
         </h3>
-        <button onClick={nextMonth} className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-secondary transition-colors text-muted-foreground">
+        <button type="button" onClick={nextMonth} aria-label="Next month" className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-secondary transition-colors text-muted-foreground">
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -355,6 +360,8 @@ function MonthCal({ entries, currentMonth, selectedDay, onMonthChange, onDayClic
               key={i}
               onClick={() => onDayClick(date)}
               type="button"
+              aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: ${count} ${count === 1 ? 'entry' : 'entries'}`}
+              aria-pressed={isSelected}
               className={`
                 relative flex flex-col items-center justify-center h-[38px] rounded-lg text-[13px] transition-all
                 ${isSelected ? 'bg-primary text-primary-foreground font-semibold' : ''}
@@ -419,7 +426,7 @@ function EntryCard({ entry, onClick }: { entry: JournalEntry; onClick: () => voi
 
 function CalendarSkeleton() {
   return (
-    <div className="max-w-[1080px] mx-auto px-7 py-8 space-y-6">
+    <div className="max-w-[1080px] mx-auto px-4.5 md:px-7 py-8 space-y-6">
       <Skeleton className="h-10 w-32" />
       <Skeleton className="h-28 w-full rounded-xl" />
       <div className="grid md:grid-cols-[340px_1fr] gap-6">
@@ -440,7 +447,7 @@ export default function CalendarPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date())
   const [selectedDay, setSelectedDay] = useState(new Date())
   const { openNewEntry, openEntry } = useJournalActions()
-  const { data: entries = [], isLoading } = useEntries()
+  const { data: entries = [], isLoading, isError, refetch } = useEntries()
 
   const selectedDayStr = toDateKey(selectedDay)
 
@@ -463,9 +470,16 @@ export default function CalendarPage() {
   }
 
   if (isLoading) return <CalendarSkeleton />
+  if (isError) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
+        <QueryError onRetry={() => refetch()} />
+      </div>
+    )
+  }
 
   return (
-    <div className="max-w-[1080px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[1080px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-baseline justify-between gap-4 flex-wrap">

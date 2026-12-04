@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { JournalEntry } from '@/lib/api'
 import { useJournalActions } from '@/components/journal-actions'
 import { useEntries } from '@/lib/hooks/useEntries'
 import { Skeleton } from '@/components/ui/skeleton'
+import { QueryError } from '@/components/query-error'
 import { EntryRow } from '@/components/entry-row'
 import { PenLine, Flame, Calendar, Shuffle, Pin, History } from 'lucide-react'
 import { countWords } from '@/lib/text-stats'
@@ -33,6 +34,10 @@ function totalWords(entries: JournalEntry[]): string {
   return String(total)
 }
 
+// Skip hides the daily-reflection card until tomorrow, not just until the next visit
+const DISMISS_KEY = 'journalist:reflection-dismissed'
+const todayKey = () => new Date().toDateString()
+
 function EntrySkeleton() {
   return (
     <div className="py-4 px-3.5">
@@ -47,14 +52,22 @@ function EntrySkeleton() {
 
 export default function Home() {
   const [suggestionDismissed, setSuggestionDismissed] = useState(false)
-  const { data: entries = [], isLoading } = useEntries()
+  // Read after mount: localStorage doesn't exist during SSR, so the first render must match the server
+  useEffect(() => {
+    setSuggestionDismissed(localStorage.getItem(DISMISS_KEY) === todayKey())
+  }, [])
+  const dismissSuggestion = () => {
+    localStorage.setItem(DISMISS_KEY, todayKey())
+    setSuggestionDismissed(true)
+  }
+  const { data: entries = [], isLoading, isError, refetch } = useEntries()
   const { openNewEntry, openEntry, openRandomEntry } = useJournalActions()
 
   const streak = calculateStreak(entries)
 
   if (isLoading) {
     return (
-      <div className="max-w-[760px] mx-auto px-7 py-8 md:px-7 px-4.5">
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
         <div className="mb-7">
           <Skeleton className="h-3 w-48 mb-2" />
           <Skeleton className="h-10 w-64 mb-2" />
@@ -63,6 +76,14 @@ export default function Home() {
         <EntrySkeleton />
         <EntrySkeleton />
         <EntrySkeleton />
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
+        <QueryError onRetry={() => refetch()} />
       </div>
     )
   }
@@ -84,7 +105,7 @@ export default function Home() {
   }
 
   return (
-    <div className="max-w-[760px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       {/* Header */}
       <div className="mb-7">
         <div className="flex items-center gap-3.5 text-[12.5px] text-muted-foreground mb-1.5 flex-wrap">
@@ -137,7 +158,7 @@ export default function Home() {
           <div className="flex gap-2 self-end md:self-center">
             <button
               className="px-3.5 py-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground border border-border hover:bg-secondary transition-colors"
-              onClick={() => setSuggestionDismissed(true)}
+              onClick={dismissSuggestion}
             >
               Skip
             </button>

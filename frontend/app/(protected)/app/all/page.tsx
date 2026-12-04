@@ -9,12 +9,14 @@ import { ProjectColorPicker } from '@/components/project-color-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { QueryError } from '@/components/query-error'
 import { EntryRow } from '@/components/entry-row'
 import { Calendar, X, Plus, Trash2, Folder, Search, ChevronDown, SlidersHorizontal, Hash } from 'lucide-react'
 import { getReadableTextColor, formatRelativeDate } from '@/lib/utils'
 import { parse } from 'date-fns'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { extractTags, tagCounts } from '@/lib/tags'
+import { useConfirm } from "@/components/confirm-dialog"
 
 function groupEntriesByDate(
   entries: JournalEntry[]
@@ -36,6 +38,7 @@ function groupEntriesByDate(
 }
 
 export default function AllEntriesPage() {
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [activeProjects, setActiveProjects] = useState<string[]>([])
@@ -52,7 +55,7 @@ export default function AllEntriesPage() {
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showFilters, setShowFilters] = useState(true)
 
-  const { data: entries = [], isLoading: entriesLoading } = useEntries()
+  const { data: entries = [], isLoading: entriesLoading, isError, refetch } = useEntries()
   const { data: projects = [], isLoading: projectsLoading, refetch: refetchProjects } = useProjects()
   const createProjectMutation = useCreateProject()
   const deleteProjectMutation = useDeleteProject()
@@ -150,9 +153,12 @@ export default function AllEntriesPage() {
     const project = projects.find((p) => p.id === id)
     if (!project) return
 
-    const confirmed = window.confirm(
-      `Delete "${project.name}"? It will be removed from all entries.`
-    )
+    const confirmed = await confirm({
+      title: `Delete "${project.name}"?`,
+      description: 'It will be removed from all entries. The entries themselves stay.',
+      confirmLabel: 'Delete project',
+      destructive: true,
+    })
     if (!confirmed) return
 
     setDeletingId(id)
@@ -189,7 +195,7 @@ export default function AllEntriesPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-[760px] mx-auto px-7 py-8 md:px-7 px-4.5">
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
         <Skeleton className="h-10 w-36 mb-6" />
         <Skeleton className="h-10 w-full mb-4" />
         <div className="flex flex-wrap gap-2 mb-6">
@@ -205,9 +211,17 @@ export default function AllEntriesPage() {
       </div>
     )
   }
+  if (isError) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
+        <QueryError onRetry={() => refetch()} />
+      </div>
+    )
+  }
+
 
   return (
-    <div className="max-w-[760px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       {/* Header */}
       <div className="mb-7">
         <div className="flex items-baseline justify-between gap-4 mb-2 flex-wrap">
@@ -373,6 +387,7 @@ export default function AllEntriesPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => handleDeleteProject(project.id)}
+                    aria-label={`Delete project ${project.name}`}
                     disabled={deletingId === project.id || deleteProjectMutation.isPending}
                     className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
@@ -437,6 +452,7 @@ export default function AllEntriesPage() {
           ))}
         </div>
       )}
+      {confirmDialog}
     </div>
   )
 }
