@@ -3,15 +3,20 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { JournalEntry } from '@/lib/api'
 import { useEntries, useProjects, useCreateProject, useDeleteProject, useUpdateProjectColor } from '@/lib/hooks/useEntries'
-import { EntryDialog } from '@/components/entry-dialog'
+import { useJournalActions } from '@/components/journal-actions'
 import { DatePicker } from '@/components/date-picker'
 import { ProjectColorPicker } from '@/components/project-color-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Calendar, X, Plus, Trash2, Folder, Search, ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
-import { getReadableTextColor, stripMarkdown, formatRelativeDate } from '@/lib/utils'
+import { QueryError } from '@/components/query-error'
+import { EntryRow } from '@/components/entry-row'
+import { Calendar, X, Plus, Trash2, Folder, Search, ChevronDown, SlidersHorizontal, Hash } from 'lucide-react'
+import { getReadableTextColor, formatRelativeDate } from '@/lib/utils'
 import { parse } from 'date-fns'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { extractTags, tagCounts } from '@/lib/tags'
+import { useConfirm } from "@/components/confirm-dialog"
 
 function groupEntriesByDate(
   entries: JournalEntry[]
@@ -32,64 +37,25 @@ function groupEntriesByDate(
   }))
 }
 
-function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () => void }) {
-  const time = new Date(entry.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
-  const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-
-  return (
-    <button
-      type="button"
-      className="flex items-start gap-3 px-3.5 py-4 rounded-[10px] text-left w-full border-b border-border last:border-b-0 transition-colors hover:bg-card group"
-      onClick={onClick}
-    >
-      <div className="flex-1 min-w-0">
-        <div className="font-mono text-[11px] text-muted-foreground tracking-wide mb-1.5">
-          {time} · {dateStr}
-        </div>
-        <h3 className="font-serif text-[19px] font-medium tracking-tight leading-snug mb-1.5">
-          {entry.title}
-        </h3>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground line-clamp-2 mb-2.5">
-          {stripMarkdown(entry.content)}
-        </p>
-        {entry.projects && entry.projects.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {entry.projects.map((project) => (
-              <span
-                key={project.id}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium capitalize"
-                style={{
-                  backgroundColor: project.color,
-                  color: getReadableTextColor(project.color),
-                }}
-              >
-                {project.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <span className="text-muted-foreground/40 mt-1.5 transition-all group-hover:text-primary group-hover:translate-x-0.5 flex-shrink-0">
-        <ChevronRight className="h-3.5 w-3.5" />
-      </span>
-    </button>
-  )
-}
-
 export default function AllEntriesPage() {
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [activeProjects, setActiveProjects] = useState<string[]>([])
   const [dateFrom, setDateFrom] = useState<string | undefined>(undefined)
   const [dateTo, setDateTo] = useState<string | undefined>(undefined)
-  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false)
+  const { openEntry } = useJournalActions()
+  // Tag lives in the URL so tag chips elsewhere can deep-link here (/app/all?tag=win)
+  const router = useRouter()
+  const activeTag = useSearchParams().get('tag')
+  const setActiveTag = (tag: string | null) =>
+    router.replace(tag ? `/app/all?tag=${encodeURIComponent(tag)}` : '/app/all', { scroll: false })
   const [newProjectName, setNewProjectName] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showFilters, setShowFilters] = useState(true)
 
-  const { data: entries = [], isLoading: entriesLoading, refetch: refetchEntries } = useEntries()
+  const { data: entries = [], isLoading: entriesLoading, isError, refetch } = useEntries()
   const { data: projects = [], isLoading: projectsLoading, refetch: refetchProjects } = useProjects()
   const createProjectMutation = useCreateProject()
   const deleteProjectMutation = useDeleteProject()
@@ -120,6 +86,8 @@ export default function AllEntriesPage() {
         if (!titleMatch && !contentMatch) return false
       }
 
+      if (activeTag && !extractTags(entry.content).includes(activeTag)) return false
+
       if (activeProjects.length > 0) {
         const entryProjectNames = entry.projects.map((p) => p.name)
         const hasAllProjects = activeProjects.every((project) =>
@@ -144,7 +112,9 @@ export default function AllEntriesPage() {
 
       return true
     })
-  }, [entries, debouncedSearch, activeProjects, dateFrom, dateTo])
+  }, [entries, debouncedSearch, activeTag, activeProjects, dateFrom, dateTo])
+
+  const allTags = useMemo(() => tagCounts(entries), [entries])
 
   const groupedEntries = useMemo(
     () => groupEntriesByDate(filteredEntries),
@@ -164,6 +134,7 @@ export default function AllEntriesPage() {
     setActiveProjects([])
     setDateFrom(undefined)
     setDateTo(undefined)
+    setActiveTag(null)
   }
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -182,9 +153,12 @@ export default function AllEntriesPage() {
     const project = projects.find((p) => p.id === id)
     if (!project) return
 
-    const confirmed = window.confirm(
-      `Delete "${project.name}"? It will be removed from all entries.`
-    )
+    const confirmed = await confirm({
+      title: `Delete "${project.name}"?`,
+      description: 'It will be removed from all entries. The entries themselves stay.',
+      confirmLabel: 'Delete project',
+      destructive: true,
+    })
     if (!confirmed) return
 
     setDeletingId(id)
@@ -214,14 +188,14 @@ export default function AllEntriesPage() {
   }, [updateProjectColorMutation, refetchProjects])
 
   const hasActiveFilters =
-    searchQuery || activeProjects.length > 0 || dateFrom || dateTo
-  const activeFilterCount = (searchQuery ? 1 : 0) + (activeProjects.length > 0 ? 1 : 0) + ((dateFrom || dateTo) ? 1 : 0)
+    searchQuery || activeTag || activeProjects.length > 0 || dateFrom || dateTo
+  const activeFilterCount = (searchQuery ? 1 : 0) + (activeTag ? 1 : 0) + (activeProjects.length > 0 ? 1 : 0) + ((dateFrom || dateTo) ? 1 : 0)
 
   const isLoading = entriesLoading || projectsLoading
 
   if (isLoading) {
     return (
-      <div className="max-w-[760px] mx-auto px-7 py-8 md:px-7 px-4.5">
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
         <Skeleton className="h-10 w-36 mb-6" />
         <Skeleton className="h-10 w-full mb-4" />
         <div className="flex flex-wrap gap-2 mb-6">
@@ -237,9 +211,17 @@ export default function AllEntriesPage() {
       </div>
     )
   }
+  if (isError) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
+        <QueryError onRetry={() => refetch()} />
+      </div>
+    )
+  }
+
 
   return (
-    <div className="max-w-[760px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       {/* Header */}
       <div className="mb-7">
         <div className="flex items-baseline justify-between gap-4 mb-2 flex-wrap">
@@ -261,6 +243,7 @@ export default function AllEntriesPage() {
           <Search className="h-[15px] w-[15px]" />
         </span>
         <input
+          aria-label="Search entries"
           placeholder="Search titles & body…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -268,6 +251,8 @@ export default function AllEntriesPage() {
         />
         {searchQuery && (
           <button
+            type="button"
+            aria-label="Clear search"
             className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             onClick={() => setSearchQuery('')}
           >
@@ -326,6 +311,28 @@ export default function AllEntriesPage() {
             </button>
           </div>
         </div>
+        {allTags.length > 0 && (
+          <div className="flex flex-col gap-2 flex-1 min-w-[180px]">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Tags</span>
+            <div className="flex flex-wrap gap-1.5">
+              {allTags.slice(0, 20).map(({ tag, count }) => (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={activeTag === tag}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[12px] font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    activeTag === tag ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-secondary'
+                  }`}
+                >
+                  <Hash className="h-3 w-3 opacity-60" />
+                  {tag}
+                  <span className="ml-1 opacity-60 tabular-nums">{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-col gap-2 flex-1 min-w-[220px]">
           <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Date range</label>
           <div className="flex items-center gap-2">
@@ -380,6 +387,7 @@ export default function AllEntriesPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => handleDeleteProject(project.id)}
+                    aria-label={`Delete project ${project.name}`}
                     disabled={deletingId === project.id || deleteProjectMutation.isPending}
                     className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
@@ -435,8 +443,7 @@ export default function AllEntriesPage() {
                     key={entry.id}
                     entry={entry}
                     onClick={() => {
-                      setSelectedEntry(entry)
-                      setEntryDialogOpen(true)
+                      openEntry(entry)
                     }}
                   />
                 ))}
@@ -445,13 +452,7 @@ export default function AllEntriesPage() {
           ))}
         </div>
       )}
-
-      <EntryDialog
-        entry={selectedEntry}
-        open={entryDialogOpen}
-        onOpenChange={setEntryDialogOpen}
-        onUpdate={() => refetchEntries()}
-      />
+      {confirmDialog}
     </div>
   )
 }

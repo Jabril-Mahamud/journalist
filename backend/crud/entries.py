@@ -2,7 +2,7 @@
 
 from typing import List, Optional
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, subqueryload
 
 import models
 import schemas
@@ -35,15 +35,15 @@ def get_entries(
     db: Session,
     user_id: int,
     skip: int = 0,
-    limit: int = 100,
+    limit: int | None = 100,
 ) -> List[models.JournalEntry]:
-    """Return a user's entries, newest first, with projects and tasks eager-loaded."""
+    """Return a user's entries, pinned first then newest, with projects and tasks eager-loaded."""
     return (
         db.query(models.JournalEntry)
         .options(joinedload(models.JournalEntry.projects))
-        .options(joinedload(models.JournalEntry.entry_tasks))
+        .options(subqueryload(models.JournalEntry.entry_tasks))
         .filter(models.JournalEntry.user_id == user_id)
-        .order_by(models.JournalEntry.created_at.desc())
+        .order_by(models.JournalEntry.pinned.desc(), models.JournalEntry.created_at.desc())
         .offset(skip)
         .limit(limit)
         .all()
@@ -59,7 +59,7 @@ def get_entry(
     return (
         db.query(models.JournalEntry)
         .options(joinedload(models.JournalEntry.projects))
-        .options(joinedload(models.JournalEntry.entry_tasks))
+        .options(subqueryload(models.JournalEntry.entry_tasks))
         .filter(
             models.JournalEntry.id == entry_id,
             models.JournalEntry.user_id == user_id,
@@ -81,6 +81,8 @@ def update_entry(
 
     db_entry.title = entry.title
     db_entry.content = entry.content
+    if entry.pinned is not None:
+        db_entry.pinned = entry.pinned
 
     db_entry.projects.clear()
     for project_name in entry.project_names:

@@ -1,13 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { JournalEntry } from '@/lib/api'
+import { useJournalActions } from '@/components/journal-actions'
 import { useEntries } from '@/lib/hooks/useEntries'
-import { NewEntryDialog } from '@/components/new-entry-dialog'
-import { EntryDialog } from '@/components/entry-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PenLine, Flame, ChevronRight, Calendar } from 'lucide-react'
-import { getReadableTextColor, stripMarkdown, formatRelativeDate, calculateStreak } from '@/lib/utils'
+import { QueryError } from '@/components/query-error'
+import { EntryRow } from '@/components/entry-row'
+import { PenLine, Flame, Calendar, Shuffle, Pin, History } from 'lucide-react'
+import { countWords } from '@/lib/text-stats'
+import { onThisDay, yearsAgo } from '@/lib/on-this-day'
+import { formatRelativeDate, calculateStreak } from '@/lib/utils'
 
 function getGreeting(): string {
   const h = new Date().getHours()
@@ -26,54 +29,14 @@ function formatHeaderDate(): string {
 }
 
 function totalWords(entries: JournalEntry[]): string {
-  const total = entries.reduce((sum, e) => sum + e.content.split(/\s+/).length, 0)
+  const total = entries.reduce((sum, e) => sum + countWords(e.content), 0)
   if (total >= 1000) return `${(total / 1000).toFixed(1)}k`
   return String(total)
 }
 
-function EntryRow({ entry, onClick }: { entry: JournalEntry; onClick: () => void }) {
-  const time = new Date(entry.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
-  const dateStr = new Date(entry.created_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-
-  return (
-    <button
-      type="button"
-      className="flex items-start gap-3 px-3.5 py-4 rounded-[10px] text-left w-full border-b border-border last:border-b-0 transition-colors hover:bg-card group"
-      onClick={onClick}
-    >
-      <div className="flex-1 min-w-0">
-        <div className="font-mono text-[11px] text-muted-foreground tracking-wide mb-1.5">
-          {time} · {dateStr}
-        </div>
-        <h3 className="font-serif text-[19px] font-medium tracking-tight leading-snug mb-1.5">
-          {entry.title}
-        </h3>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground line-clamp-2 mb-2.5">
-          {stripMarkdown(entry.content)}
-        </p>
-        {entry.projects && entry.projects.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {entry.projects.map((project) => (
-              <span
-                key={project.id}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium capitalize"
-                style={{
-                  backgroundColor: project.color,
-                  color: getReadableTextColor(project.color),
-                }}
-              >
-                {project.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <span className="text-muted-foreground/40 mt-1.5 transition-all group-hover:text-primary group-hover:translate-x-0.5 flex-shrink-0">
-        <ChevronRight className="h-3.5 w-3.5" />
-      </span>
-    </button>
-  )
-}
+// Skip hides the daily-reflection card until tomorrow, not just until the next visit
+const DISMISS_KEY = 'journalist:reflection-dismissed'
+const todayKey = () => new Date().toDateString()
 
 function EntrySkeleton() {
   return (
@@ -88,16 +51,23 @@ function EntrySkeleton() {
 }
 
 export default function Home() {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null)
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false)
-  const { data: entries = [], isLoading, refetch } = useEntries()
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false)
+  // Read after mount: localStorage doesn't exist during SSR, so the first render must match the server
+  useEffect(() => {
+    setSuggestionDismissed(localStorage.getItem(DISMISS_KEY) === todayKey())
+  }, [])
+  const dismissSuggestion = () => {
+    localStorage.setItem(DISMISS_KEY, todayKey())
+    setSuggestionDismissed(true)
+  }
+  const { data: entries = [], isLoading, isError, refetch } = useEntries()
+  const { openNewEntry, openEntry, openRandomEntry } = useJournalActions()
 
   const streak = calculateStreak(entries)
 
   if (isLoading) {
     return (
-      <div className="max-w-[760px] mx-auto px-7 py-8 md:px-7 px-4.5">
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
         <div className="mb-7">
           <Skeleton className="h-3 w-48 mb-2" />
           <Skeleton className="h-10 w-64 mb-2" />
@@ -110,20 +80,32 @@ export default function Home() {
     )
   }
 
-  const today = entries.filter(e => formatRelativeDate(e.created_at) === 'Today')
-  const yesterday = entries.filter(e => formatRelativeDate(e.created_at) === 'Yesterday')
+  if (isError) {
+    return (
+      <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8">
+        <QueryError onRetry={() => refetch()} />
+      </div>
+    )
+  }
+
+  const pinned = entries.filter(e => e.pinned)
+  const unpinned = entries.filter(e => !e.pinned)
+  const memories = onThisDay(entries)
+  const today = unpinned.filter(e => formatRelativeDate(e.created_at) === 'Today')
+  const yesterday = unpinned.filter(e => formatRelativeDate(e.created_at) === 'Yesterday')
   const groups = [
+    { label: 'Pinned', entries: pinned },
     { label: 'Today', entries: today },
     { label: 'Yesterday', entries: yesterday },
   ].filter(g => g.entries.length > 0)
 
-  // If no today/yesterday, show all
-  if (groups.length === 0 && entries.length > 0) {
-    groups.push({ label: 'Recent', entries: entries.slice(0, 10) })
+  // Nothing from today/yesterday: fall back to the latest few so Home is never blank
+  if (today.length === 0 && yesterday.length === 0 && unpinned.length > 0) {
+    groups.push({ label: 'Recent', entries: unpinned.slice(0, 10) })
   }
 
   return (
-    <div className="max-w-[760px] mx-auto px-7 py-8 md:py-8 pb-6">
+    <div className="max-w-[760px] mx-auto px-4.5 md:px-7 py-8 pb-6">
       {/* Header */}
       <div className="mb-7">
         <div className="flex items-center gap-3.5 text-[12.5px] text-muted-foreground mb-1.5 flex-wrap">
@@ -139,14 +121,26 @@ export default function Home() {
           <h1 className="font-serif text-[clamp(30px,5vw,52px)] font-medium tracking-tight leading-none">
             {getGreeting()}
           </h1>
-          <span className="text-[13px] text-muted-foreground tabular-nums">
-            {entries.length} entries · {totalWords(entries)} words
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-[13px] text-muted-foreground tabular-nums">
+              {entries.length} entries · {totalWords(entries)} words
+            </span>
+            {entries.length > 1 && (
+              <button
+                type="button"
+                onClick={openRandomEntry}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[12.5px] font-medium text-muted-foreground border border-border hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Shuffle className="h-3 w-3" />
+                Surprise me
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Suggestion card */}
-      <div className="bg-card border border-border rounded-[14px] p-4 md:p-5 mb-7 relative overflow-hidden">
+      {!suggestionDismissed && <div className="bg-card border border-border rounded-[14px] p-4 md:p-5 mb-7 relative overflow-hidden">
         <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" />
         <div className="flex flex-col md:grid md:grid-cols-[auto_1fr_auto] gap-4 items-start md:items-center">
           <div className="flex flex-row md:flex-col items-center md:items-start gap-2.5">
@@ -162,19 +156,46 @@ export default function Home() {
             </p>
           </div>
           <div className="flex gap-2 self-end md:self-center">
-            <button className="px-3.5 py-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground border border-border hover:bg-secondary transition-colors">
+            <button
+              className="px-3.5 py-2 rounded-[10px] text-[13px] font-semibold text-muted-foreground border border-border hover:bg-secondary transition-colors"
+              onClick={dismissSuggestion}
+            >
               Skip
             </button>
             <button
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 active:translate-y-px transition-all"
-              onClick={() => setDialogOpen(true)}
+              onClick={openNewEntry}
             >
               <PenLine className="h-3 w-3" />
               Begin
             </button>
           </div>
         </div>
-      </div>
+      </div>}
+
+      {/* On this day */}
+      {memories.length > 0 && (
+        <section aria-labelledby="on-this-day" className="mb-7 bg-card border border-border rounded-[14px] p-4 md:p-5">
+          <h2 id="on-this-day" className="flex items-center gap-2 font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+            <History className="h-3.5 w-3.5" />
+            On this day
+          </h2>
+          <ul className="flex flex-col">
+            {memories.map(entry => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => openEntry(entry)}
+                  className="w-full flex items-baseline gap-3 py-1.5 text-left rounded-md hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-mono text-[11px] text-muted-foreground w-20 flex-shrink-0">{yearsAgo(entry.created_at)}</span>
+                  <span className="font-serif text-[16px] truncate">{entry.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Entry groups */}
       {entries.length === 0 ? (
@@ -185,7 +206,7 @@ export default function Home() {
           <p className="text-[13.5px] text-muted-foreground">No entries yet. Start journaling!</p>
           <button
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-[10px] text-[13px] font-semibold hover:brightness-105 transition-all"
-            onClick={() => setDialogOpen(true)}
+            onClick={openNewEntry}
           >
             <PenLine className="h-3 w-3" />
             Write something
@@ -196,7 +217,8 @@ export default function Home() {
           {groups.map(group => (
             <section key={group.label}>
               <header className="flex items-baseline justify-between px-1 pb-2 border-b border-border mb-1.5">
-                <h2 className="font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground">
+                <h2 className="flex items-center gap-1.5 font-serif text-[13px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  {group.label === 'Pinned' && <Pin className="h-3 w-3 text-primary" />}
                   {group.label}
                 </h2>
                 <span className="text-[11.5px] text-muted-foreground tabular-nums">
@@ -208,10 +230,7 @@ export default function Home() {
                   <EntryRow
                     key={entry.id}
                     entry={entry}
-                    onClick={() => {
-                      setSelectedEntry(entry)
-                      setEntryDialogOpen(true)
-                    }}
+                    onClick={() => openEntry(entry)}
                   />
                 ))}
               </div>
@@ -219,19 +238,6 @@ export default function Home() {
           ))}
         </div>
       )}
-
-      <NewEntryDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onSuccess={() => refetch()}
-      />
-
-      <EntryDialog
-        entry={selectedEntry}
-        open={entryDialogOpen}
-        onOpenChange={setEntryDialogOpen}
-        onUpdate={() => refetch()}
-      />
     </div>
   )
 }

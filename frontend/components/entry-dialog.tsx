@@ -26,11 +26,15 @@ import { ProjectCombobox } from "@/components/project-combobox"
 import { TaskPanel } from "@/components/task-panel"
 import { useApi, JournalEntry, TodoistTask } from "@/lib/api"
 import { useUpdateEntry, useDeleteEntry } from "@/lib/hooks/useEntries"
-import { Pencil, Trash2 } from "lucide-react"
+import { Pencil, Pin, PinOff, Trash2 } from "lucide-react"
+import { formatTextStats } from "@/lib/text-stats"
+import { extractTags } from "@/lib/tags"
+import Link from "next/link"
 import ReactMarkdown from "react-markdown"
 import { getReadableTextColor, formatDateTime } from "@/lib/utils"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useConfirm } from "@/components/confirm-dialog"
 
 const formSchema = z.object({
     title: z.string().min(1, "Title is required"),
@@ -42,11 +46,13 @@ interface EntryDialogProps {
     entry: JournalEntry | null
     open: boolean
     onOpenChange: (open: boolean) => void
-    onUpdate: () => void
+    onUpdate?: () => void
 }
 
 export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialogProps) {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const [isEditing, setIsEditing] = React.useState(false)
+    const [actionError, setActionError] = React.useState<string | null>(null)
     const [todoistConnected, setTodoistConnected] = React.useState(false)
     const [todoistTasks, setTodoistTasks] = React.useState<TodoistTask[]>([])
     const [selectedTaskIds, setSelectedTaskIds] = React.useState<Set<string>>(new Set())
@@ -93,7 +99,9 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
         }
     }, [open, isEditing, entry, loadEditData])
 
-    React.useEffect(() => {
+    const [prevEntry, setPrevEntry] = React.useState(entry)
+    if (prevEntry !== entry) {
+        setPrevEntry(entry)
         if (entry) {
             form.reset({
                 title: entry.title,
@@ -102,9 +110,9 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
             })
         }
         setIsEditing(false)
+        setActionError(null)
         setSelectedTaskIds(new Set())
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [entry])
+    }
 
     const toggleTask = (taskId: string) => {
         setSelectedTaskIds(prev => {
@@ -135,24 +143,43 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                 }
             }
             setIsEditing(false)
-            onUpdate()
+            onUpdate?.()
         } catch (error) {
             console.error("Error updating entry:", error)
+            setActionError("Couldn't save your changes. Try again.")
         }
+    }
+
+    const togglePin = () => {
+        if (!entry) return
+        setActionError(null)
+        updateEntryMutation.mutate({
+            id: entry.id,
+            data: {
+                title: entry.title,
+                content: entry.content,
+                project_names: entry.projects.map(p => p.name),
+                pinned: !entry.pinned,
+            },
+        }, { onError: () => setActionError("Couldn't update the pin. Try again.") })
     }
 
     const handleDelete = async () => {
         if (!entry) return
-        const confirmed = window.confirm(
-            "Delete this entry? This action cannot be undone."
-        )
+        const confirmed = await confirm({
+            title: "Delete this entry?",
+            description: "This can't be undone.",
+            confirmLabel: "Delete entry",
+            destructive: true,
+        })
         if (!confirmed) return
         try {
             await deleteEntryMutation.mutateAsync(entry.id)
             onOpenChange(false)
-            onUpdate()
+            onUpdate?.()
         } catch (error) {
             console.error("Error deleting entry:", error)
+            setActionError("Couldn't delete the entry. Try again.")
         }
     }
 
@@ -172,7 +199,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[600px] max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <div className="flex items-start justify-between pr-8">
                         <div>
@@ -182,6 +209,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                             {!isEditing && (
                                 <DialogDescription>
                                     {formatDateTime(entry.created_at)}
+                                    <span className="tabular-nums"> · {formatTextStats(entry.content)}</span>
                                 </DialogDescription>
                             )}
                         </div>
@@ -190,6 +218,18 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={entry.pinned ? "Unpin entry" : "Pin entry"}
+                                    aria-pressed={entry.pinned}
+                                    onClick={togglePin}
+                                    disabled={updateEntryMutation.isPending}
+                                    className={entry.pinned ? "text-primary" : undefined}
+                                >
+                                    {entry.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Edit entry"
                                     onClick={() => setIsEditing(true)}
                                 >
                                     <Pencil className="h-4 w-4" />
@@ -197,6 +237,7 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label="Delete entry"
                                     onClick={handleDelete}
                                     disabled={deleteEntryMutation.isPending}
                                     className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
@@ -207,6 +248,10 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                         )}
                     </div>
                 </DialogHeader>
+
+                {actionError && (
+                    <p role="alert" className="text-sm text-destructive">{actionError}</p>
+                )}
 
                 {isEditing ? (
                     <Form {...form}>
@@ -346,10 +391,26 @@ export function EntryDialog({ entry, open, onOpenChange, onUpdate }: EntryDialog
                             </div>
                         )}
 
+                        {extractTags(entry.content).length > 0 && (
+                            <nav aria-label="Tags" className="flex flex-wrap gap-2">
+                                {extractTags(entry.content).map(tag => (
+                                    <Link
+                                        key={tag}
+                                        href={`/app/all?tag=${encodeURIComponent(tag)}`}
+                                        onClick={() => onOpenChange(false)}
+                                        className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                                    >
+                                        #{tag}
+                                    </Link>
+                                ))}
+                            </nav>
+                        )}
+
                         <TaskPanel entryId={entry.id} />
                     </div>
                 )}
             </DialogContent>
+          {confirmDialog}
         </Dialog>
     )
 }

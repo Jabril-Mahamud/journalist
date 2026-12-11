@@ -26,6 +26,7 @@ import {
 import { TemplateBuilder } from '@/components/template-builder'
 import { parseTemplate } from '@/lib/template-parser'
 import { Pencil, Trash2, Plus, X, ChevronDown, ChevronUp, Lock } from 'lucide-react'
+import { useConfirm } from "@/components/confirm-dialog"
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
 
@@ -34,7 +35,6 @@ const templateFormSchema = z.object({
     description: z.string().max(500).optional(),
     icon: z.string().max(10).optional(),
     content: z.string().min(1, 'Content is required').max(100000),
-    is_public: z.boolean().optional(),
 })
 
 type TemplateFormValues = z.infer<typeof templateFormSchema>
@@ -74,7 +74,6 @@ function TemplateForm({
             description: '',
             icon: '',
             content: '',
-            is_public: false,
             ...defaultValues,
         },
     })
@@ -264,6 +263,7 @@ function TemplateRow({ template, onEdit, onDelete, isDeleting }: TemplateRowProp
 // ── Main section ──────────────────────────────────────────────────────────────
 
 export function TemplatesSection() {
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const { data: templates = [], isLoading } = useTemplates()
     const createMutation = useCreateTemplate()
     const updateMutation = useUpdateTemplate()
@@ -282,7 +282,6 @@ export function TemplatesSection() {
             content: values.content,
             description: values.description || undefined,
             icon: values.icon || undefined,
-            is_public: values.is_public ?? false,
         })
         setShowCreateForm(false)
     }
@@ -296,7 +295,6 @@ export function TemplatesSection() {
                 content: values.content,
                 description: values.description || undefined,
                 icon: values.icon || undefined,
-                is_public: values.is_public ?? false,
             },
         })
         setEditingTemplate(null)
@@ -305,7 +303,12 @@ export function TemplatesSection() {
     const handleDelete = async (id: number) => {
         const t = templates.find((t) => t.id === id)
         if (!t) return
-        const confirmed = window.confirm(`Delete template "${t.name}"? This cannot be undone.`)
+        const confirmed = await confirm({
+            title: `Delete template "${t.name}"?`,
+            description: "This can't be undone. Entries written with it are kept.",
+            confirmLabel: "Delete template",
+            destructive: true,
+        })
         if (!confirmed) return
         setDeletingId(id)
         try {
@@ -385,7 +388,6 @@ export function TemplatesSection() {
                                 description: editingTemplate.description ?? '',
                                 icon: editingTemplate.icon ?? '',
                                 content: editingTemplate.content,
-                                is_public: editingTemplate.is_public,
                             }}
                             onSubmit={handleUpdate}
                             onCancel={() => setEditingTemplate(null)}
@@ -436,6 +438,7 @@ export function TemplatesSection() {
                     </div>
                 </>
             )}
+          {confirmDialog}
         </div>
     )
 }

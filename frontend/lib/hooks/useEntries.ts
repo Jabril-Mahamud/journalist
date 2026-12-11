@@ -63,6 +63,7 @@ export function useCreateEntry(): UseMutationResult<
           id: -(Date.now()), // temp negative id — replaced on settle
           title: newEntry.title,
           content: newEntry.content,
+          pinned: false,
           projects: [],
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -111,7 +112,13 @@ export function useUpdateEntry(): UseMutationResult<
       queryClient.setQueryData<JournalEntry[]>(ENTRIES_KEY, (old = []) =>
         old.map((entry) =>
           entry.id === id
-            ? { ...entry, title: data.title, content: data.content, updated_at: new Date().toISOString() }
+            ? {
+                ...entry,
+                title: data.title,
+                content: data.content,
+                pinned: data.pinned ?? entry.pinned,
+                updated_at: new Date().toISOString(),
+              }
             : entry
         )
       );

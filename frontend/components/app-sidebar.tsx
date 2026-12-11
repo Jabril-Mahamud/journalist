@@ -13,20 +13,28 @@ import {
   Sun,
   Moon,
   LogOut,
-  User,
   Menu,
   Search,
   X,
+  Monitor,
+  BarChart3,
 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useUser, useClerk } from "@clerk/nextjs"
 import { cn } from "@/lib/utils"
+import { useJournalActions } from "@/components/journal-actions"
 
 const NAV_ITEMS = [
   { icon: Home, label: "Today", href: "/app" },
   { icon: LayoutGrid, label: "All Entries", href: "/app/all" },
   { icon: Calendar, label: "Calendar", href: "/app/calendar" },
+  { icon: BarChart3, label: "Stats", href: "/app/stats" },
 ]
+
+type ThemeMode = "light" | "dark" | "system"
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "system"]
+const THEME_LABEL: Record<ThemeMode, string> = { light: "Light", dark: "Dark", system: "System" }
+const THEME_ICON: Record<ThemeMode, typeof Sun> = { light: Sun, dark: Moon, system: Monitor }
 
 const SETTINGS_ITEM = { icon: Settings, label: "Settings", href: "/app/settings" }
 
@@ -52,20 +60,16 @@ function SidebarContent({
   onClose?: () => void
 }) {
   const pathname = usePathname()
-  const { setTheme, resolvedTheme } = useTheme()
+  const { theme, setTheme } = useTheme()
   const { user } = useUser()
   const { signOut } = useClerk()
-  const [mounted, setMounted] = React.useState(false)
-
-  React.useEffect(() => { setMounted(true) }, [])
+  const { openNewEntry, openPalette } = useJournalActions()
+  const mounted = React.useSyncExternalStore(() => () => {}, () => true, () => false)
 
   const showLabel = !compact || mobile
-  const isDark = mounted && resolvedTheme === "dark"
-
-  const toggleTheme = () => {
-    const isDarkNow = document.documentElement.classList.contains("dark")
-    setTheme(isDarkNow ? "light" : "dark")
-  }
+  const mode = (mounted ? theme : "system") as ThemeMode
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(mode) + 1) % THEME_CYCLE.length] ?? "light"
+  const ThemeIcon = THEME_ICON[mode] ?? Monitor
 
   const handleNav = () => {
     if (mobile && onClose) onClose()
@@ -84,16 +88,41 @@ function SidebarContent({
 
       {/* New entry button */}
       <div className={cn("px-3 mb-2", compact && !mobile && "px-2")}>
-        <Link href="/app" onClick={handleNav}>
-          <button className={cn(
+        <button
+          type="button"
+          aria-label="New entry"
+          onClick={() => { handleNav(); openNewEntry() }}
+          className={cn(
             "flex items-center gap-2 w-full px-3 py-2.5 bg-primary text-primary-foreground rounded-[10px] text-[13.5px] font-semibold",
             "shadow-sm hover:brightness-105 active:translate-y-px transition-all",
             compact && !mobile && "justify-center px-2.5"
-          )}>
-            <PenLine className="h-[15px] w-[15px]" />
-            {showLabel && <span>New entry</span>}
-          </button>
-        </Link>
+          )}
+        >
+          <PenLine className="h-[15px] w-[15px]" />
+          {showLabel && (
+            <>
+              <span className="flex-1 text-left">New entry</span>
+              <kbd className="hidden lg:inline text-[10.5px] font-mono opacity-70 border border-primary-foreground/30 rounded px-1">N</kbd>
+            </>
+          )}
+        </button>
+        <button
+          type="button"
+          aria-label="Search and commands"
+          onClick={() => { handleNav(); openPalette() }}
+          className={cn(
+            "mt-1.5 flex items-center gap-2 w-full px-3 py-2 rounded-[10px] text-[13px] text-muted-foreground border border-border bg-background hover:text-foreground transition-colors",
+            compact && !mobile && "justify-center px-2.5"
+          )}
+        >
+          <Search className="h-[14px] w-[14px]" />
+          {showLabel && (
+            <>
+              <span className="flex-1 text-left">Search…</span>
+              <kbd className="hidden lg:inline text-[10.5px] font-mono border border-border rounded px-1">⌘K</kbd>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Nav items */}
@@ -101,7 +130,7 @@ function SidebarContent({
         {NAV_ITEMS.map(item => {
           const isActive = pathname === item.href
           return (
-            <Link key={item.href} href={item.href} onClick={handleNav}>
+            <Link key={item.href} href={item.href} onClick={handleNav} aria-current={isActive ? "page" : undefined} aria-label={showLabel ? undefined : item.label}>
               <div className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13.5px] font-medium transition-colors",
                 "text-muted-foreground hover:bg-background hover:text-foreground",
@@ -122,7 +151,8 @@ function SidebarContent({
       <div className="flex flex-col gap-0.5 px-3 mb-1">
         {/* Theme toggle */}
         <button
-          onClick={toggleTheme}
+          onClick={() => setTheme(next)}
+          aria-label={`Theme: ${THEME_LABEL[mode]}. Switch to ${THEME_LABEL[next]}`}
           className={cn(
             "flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13.5px] font-medium transition-colors",
             "text-muted-foreground hover:bg-background hover:text-foreground",
@@ -130,9 +160,9 @@ function SidebarContent({
           )}
         >
           <span className="flex-shrink-0 text-muted-foreground">
-            {isDark ? <Sun className="h-[17px] w-[17px]" /> : <Moon className="h-[17px] w-[17px]" />}
+            <ThemeIcon className="h-[17px] w-[17px]" />
           </span>
-          {showLabel && <span>{isDark ? "Light mode" : "Dark mode"}</span>}
+          {showLabel && <span>{THEME_LABEL[mode]} theme</span>}
         </button>
 
         {/* Settings */}
@@ -182,6 +212,8 @@ function SidebarContent({
                   </div>
                 </div>
                 <button
+                  type="button"
+                  aria-label="Sign out"
                   onClick={() => signOut()}
                   className="text-muted-foreground hover:text-foreground p-1 rounded transition-colors flex-shrink-0"
                 >
@@ -201,24 +233,31 @@ function SidebarContent({
 function MobileTopBar({
   title,
   onMenuOpen,
+  onSearch,
 }: {
   title: string
   onMenuOpen: () => void
+  onSearch: () => void
 }) {
   return (
     <header className="h-14 flex items-center gap-2.5 px-3 border-b border-border bg-background/88 backdrop-blur-md sticky top-0 z-10">
       <button
+        type="button"
+        aria-label="Open menu"
         onClick={onMenuOpen}
         className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors"
       >
         <Menu className="h-[18px] w-[18px]" />
       </button>
       <div className="flex-1 text-center font-semibold text-base">{title}</div>
-      <Link href="/app/all">
-        <span className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors">
-          <Search className="h-4 w-4" />
-        </span>
-      </Link>
+      <button
+        type="button"
+        aria-label="Search and commands"
+        onClick={onSearch}
+        className="w-[34px] h-[34px] flex items-center justify-center rounded-md text-foreground hover:bg-secondary transition-colors"
+      >
+        <Search className="h-4 w-4" />
+      </button>
     </header>
   )
 }
@@ -227,6 +266,7 @@ function MobileTopBar({
 
 function MobileTabBar() {
   const pathname = usePathname()
+  const { openNewEntry } = useJournalActions()
 
   const tabs = [
     { icon: Home, label: "Today", href: "/app" },
@@ -238,19 +278,23 @@ function MobileTabBar() {
 
   return (
     <nav className="h-16 border-t border-border bg-card grid grid-cols-5 items-center pb-safe">
-      {tabs.map((tab, i) => {
+      {tabs.map((tab) => {
         if (tab.type === "fab") {
           return (
-            <Link key="fab" href="/app" className="justify-self-center">
-              <button className="w-11 h-11 bg-primary text-primary-foreground rounded-[14px] flex items-center justify-center shadow-md">
-                <PenLine className="h-5 w-5" />
-              </button>
-            </Link>
+            <button
+              key="fab"
+              type="button"
+              aria-label="New entry"
+              onClick={openNewEntry}
+              className="justify-self-center w-11 h-11 bg-primary text-primary-foreground rounded-[14px] flex items-center justify-center shadow-md"
+            >
+              <PenLine className="h-5 w-5" />
+            </button>
           )
         }
         const isActive = pathname === tab.href
         return (
-          <Link key={tab.href} href={tab.href!}>
+          <Link key={tab.href} href={tab.href!} aria-current={isActive ? "page" : undefined}>
             <div className={cn(
               "flex flex-col items-center gap-0.5 py-1.5 px-1 text-muted-foreground",
               isActive && "text-primary"
@@ -270,21 +314,30 @@ function MobileTabBar() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [drawerOpen, setDrawerOpen] = React.useState(false)
+  const { openPalette } = useJournalActions()
+  const [prevPathname, setPrevPathname] = React.useState(pathname)
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname)
+    setDrawerOpen(false)
+  }
 
   const pageTitle = React.useMemo(() => {
     if (pathname === "/app") return "Today"
     if (pathname === "/app/all") return "All Entries"
     if (pathname === "/app/calendar") return "Calendar"
     if (pathname === "/app/settings") return "Settings"
+    if (pathname === "/app/stats") return "Stats"
     return "Journalist"
   }, [pathname])
 
-  React.useEffect(() => {
-    setDrawerOpen(false)
-  }, [pathname])
-
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:text-sm focus:font-semibold"
+      >
+        Skip to content
+      </a>
       {/* Desktop sidebar (>= 1024px) */}
       <aside className="hidden lg:flex w-60 flex-shrink-0 border-r border-border bg-sidebar flex-col transition-all duration-200">
         <SidebarContent compact={false} mobile={false} />
@@ -305,6 +358,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <aside className="md:hidden fixed top-0 left-0 bottom-0 w-[280px] bg-sidebar z-50 shadow-2xl animate-in slide-in-from-left duration-250">
             <div className="absolute top-3 right-3">
               <button
+                type="button"
+                aria-label="Close menu"
                 onClick={() => setDrawerOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
               >
@@ -320,10 +375,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1 flex flex-col min-w-0">
         {/* Mobile top bar */}
         <div className="md:hidden">
-          <MobileTopBar title={pageTitle} onMenuOpen={() => setDrawerOpen(true)} />
+          <MobileTopBar title={pageTitle} onMenuOpen={() => setDrawerOpen(true)} onSearch={openPalette} />
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+        <div id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden focus:outline-none">
           {children}
         </div>
 

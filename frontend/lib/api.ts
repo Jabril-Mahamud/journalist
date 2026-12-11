@@ -3,7 +3,7 @@
 import { useAuth } from '@clerk/nextjs';
 import { useMemo } from 'react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001').replace(/\/+$/, '');
 
 export interface Project {
     id: number;
@@ -16,6 +16,7 @@ export interface JournalEntry {
     id: number;
     title: string;
     content: string;
+    pinned: boolean;
     projects: Project[];
     created_at: string;
     updated_at: string;
@@ -31,6 +32,7 @@ export interface UpdateEntryInput {
     title: string;
     content: string;
     project_names: string[];
+    pinned?: boolean;
 }
 
 export interface TodoistTask {
@@ -129,7 +131,8 @@ export function useApi() {
     // ── Entries ──────────────────────────────────────────────────────────────
 
     async function getEntries(): Promise<JournalEntry[]> {
-        const res = await fetchWithAuth(`${API_URL}/entries/`);
+        // ponytail: fetches up to the backend max in one shot; paginate when a user nears 500 entries
+        const res = await fetchWithAuth(`${API_URL}/entries/?limit=500`);
         return res.json();
     }
 
@@ -284,6 +287,13 @@ export function useApi() {
         return res.json();
     }
 
+    /** Downloads every entry; the server names the file via Content-Disposition. */
+    async function exportEntries(format: 'json' | 'markdown'): Promise<{ blob: Blob; filename: string }> {
+        const res = await fetchWithAuth(`${API_URL}/entries/export?format=${format}`);
+        const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '');
+        return { blob: await res.blob(), filename: match?.[1] ?? `journal.${format === 'json' ? 'json' : 'zip'}` };
+    }
+
     async function rescheduleTask(taskId: string, dueDate: string): Promise<void> {
         await fetchWithAuth(`${API_URL}/todoist/tasks/${taskId}/reschedule`, {
             method: 'PATCH',
@@ -293,6 +303,7 @@ export function useApi() {
 
 
     return useMemo(() => ({
+        exportEntries,
         getEntries,
         getEntry,
         createEntry,
