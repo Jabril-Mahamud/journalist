@@ -1,6 +1,7 @@
 .env
 .env.*
 backend/.env*
+!backend/.env.example
 frontend/.env*
 journalist/values.secret.yaml
 .vscode/settings.json

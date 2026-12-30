@@ -1,8 +1,17 @@
 # Journalist
 
-A private journaling app with structured templates and Todoist tasks next to your reflections.
-Next.js + FastAPI on Kubernetes, shipped through a GitOps platform I built and run myself
-([YON](#deployment)).
+[![CI](https://github.com/Jabril-Mahamud/journalist/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jabril-Mahamud/journalist/actions/workflows/ci.yml)
+
+A journaling app with structured templates, and your Todoist tasks next to what you write.
+Next.js and FastAPI, running on [YON](https://github.com/Jabril-Mahamud/yon), the Kubernetes platform I built.
+
+![The landing page: "Clarity, finally."](docs/images/home.png)
+
+- **Write**: markdown, templates with typed fields, `#tags`, and drafts that survive closing the tab
+- **Look back**: search, a calendar, "On this day" and writing stats
+- **Take it with you**: export everything as Markdown or JSON
+
+[All features](#features) · [Run it locally](#local-development) · [How it's deployed](#deployment)
 
 ---
 
@@ -269,9 +278,9 @@ journalist/
 
 ## Deployment
 
-Production runs on **YON**, my Kubernetes deployment platform, on a k3s homelab:
+It runs on **[YON](https://github.com/Jabril-Mahamud/yon)**, my Kubernetes deployment platform, on a k3s homelab:
 
-- **GitOps**: the service is declared in YON's repo (`platforms/journalist`). ArgoCD syncs it, and an image bump is a commit.
+- **GitOps**: the service is declared in a git repo that ArgoCD syncs, so an image bump is a commit.
 - **Images** are built from this repo and pushed to the cluster's local registry, tagged with the git SHA.
 - **One host, path-split ingress**: `/api` goes to FastAPI, `/` goes to Next.js. TLS comes from cert-manager.
 - **Secrets** (`CLERK_SECRET_KEY`, …) are synced by External Secrets from the platform's secret store, never committed.
@@ -279,7 +288,7 @@ Production runs on **YON**, my Kubernetes deployment platform, on a k3s homelab:
 - **Tracing**: ingress-nginx sends spans to Tempo. The platform injects the standard `OTEL_*` env vars into every container.
 
 This repo's GitHub Actions run lint, typecheck, tests, `pip-audit` and Helm lint on every PR and push. They never deploy:
-shipping is a commit to YON's GitOps repo. The Helm chart here is for local Kind only
+shipping is a commit to that repo. The Helm chart here is for local Kind only
 (it includes a nightly `pg_dump` CronJob; prod Postgres and its backups are the platform's job).
 
 ---
@@ -387,4 +396,6 @@ make destroy && make init
 - Pre-push hook: ESLint, TypeScript, Python syntax, Helm lint, smoke test
 
 
-MIT License
+## License
+
+[Apache 2.0](LICENSE)
